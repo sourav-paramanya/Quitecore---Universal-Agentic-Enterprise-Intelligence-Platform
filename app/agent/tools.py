@@ -1,0 +1,271 @@
+"""The agent's tools: deterministic code the LLM chooses and parameterizes.
+
+Every tool records Evidence the final answer must cite, and enforces the guardrails:
+read-only SQL, SQL budget, calculations by code only, entity IDs from the knowledge DB.
+"""
+
+import json
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Callable
+
+import sqlalchemy
+from langchain_core.tools import BaseTool, StructuredTool
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agent.models import Budget, Evidence, FinalAnswer
+from app.agent.numbers import extract_numbers
+from app.analytics.calculations import CALCULATIONS
+from app.core.config import Settings
+from app.knowledge.entity_resolver import resolve_entities
+from app.knowledge.glossary import lookup_glossary
+from app.knowledge.schema_info import describe_tables
+from app.knowledge.structured_kb import KnowledgeBase
+from app.rag.store import DocumentStore
+from app.sql.executor import QueryResult, SqlRejected, run_select
+
+TERMINAL_TOOLS = {"submit_answer", "ask_clarification"}
+PREVIEW_ROWS = 50
+
+
+@dataclass
+class ToolContext:
+    kb: KnowledgeBase
+    engine: sqlalchemy.Engine
+    store: DocumentStore | None
+    settings: Settings
+    as_of: date
+    budget: Budget
+    on_event: Callable[[str, dict], None] | None = None
+    evidence: dict[str, Evidence] = field(default_factory=dict)
+    results: dict[str, QueryResult] = field(default_factory=dict)
+    _counters: dict[str, int] = field(default_factory=dict)
+
+    def next_id(self, prefix: str) -> str:
+        self._counters[prefix] = self._counters.get(prefix, 0) + 1
+        return f"{prefix}{self._counters[prefix]}"
+
+    def emit(self, kind: str, data: dict) -> None:
+        if self.on_event:
+            self.on_event(kind, data)
+
+
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, Decimal):
+        return float(v)
+    if isinstance(v, (date, datetime)):
+        return v.isoformat()
+    return str(v)
+
+
+def _dump(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, default=_jsonable)
+
+
+def _norm_row(row: tuple) -> list:
+    return [float(c) if isinstance(c, Decimal) else c for c in row]
+
+
+# ---- argument schemas -------------------------------------------------------------------------
+
+
+class CellRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    evidence_id: str = Field(description="SQL evidence id, e.g. q1")
+    row: int = Field(description="0-based row index")
+    column: str
+
+
+class ValueRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    evidence_id: str = Field(description="document (dN), glossary (gN) or calculation (cN) evidence id")
+    value: float = Field(description="a number that appears in that evidence")
+
+
+class ColumnRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    evidence_id: str = Field(description="SQL evidence id, e.g. q1")
+    column: str
+
+
+Operand = CellRef | ValueRef | ColumnRef
+
+
+class ResolveArgs(BaseModel):
+    text: str = Field(description="words that may name organizations, fields, products, sectors, depots")
+
+
+class SchemaArgs(BaseModel):
+    tables: list[str] | None = None
+    domain: str | None = Field(None, description="gas, petroleum, coal, lpg, power, energy_mix ...")
+
+
+class SqlArgs(BaseModel):
+    sql: str = Field(description="one PostgreSQL SELECT statement")
+    purpose: str = Field(description="what this query is for, in a few words")
+
+
+class CalcArgs(BaseModel):
+    operation: str = Field(description="sum | average | difference | percentage_change | share | growth_rate | rank")
+    operands: dict[str, Operand] = Field(
+        description="sum/average: {values}; difference: {a, b}; percentage_change: {old, new}; share: {part, total}; "
+        "growth_rate: {first, last}; rank: {rows: ColumnRef}"
+    )
+    params: dict[str, Any] = Field(default_factory=dict, description="growth_rate: {periods}; rank: {descending}")
+
+
+class SearchArgs(BaseModel):
+    query: str
+    k: int = 5
+
+
+class GlossaryArgs(BaseModel):
+    term: str
+
+
+class ClarifyArgs(BaseModel):
+    question: str = Field(description="the clarification question, in the user's answer language")
+    options: list[str] = Field(default_factory=list)
+
+
+class SubmitArgs(BaseModel):
+    answer: FinalAnswer
+
+
+# ---- tools --------------------------------------------------------------------------------------
+
+
+def build_tools(ctx: ToolContext) -> list[BaseTool]:
+    def tool_resolve(text: str) -> str:
+        cands = resolve_entities(text, ctx.kb)
+        eid = ctx.next_id("e")
+        ctx.evidence[eid] = Evidence(source_type="entity", source_id=eid, description=f"entity candidates for {text!r}",
+                                     content=[c.model_dump() for c in cands], execution_status="success" if cands else "empty")
+        ctx.emit("tool", {"name": "resolve_entities", "summary": f"{len(cands)} candidates"})
+        return _dump({"evidence_id": eid, "candidates": [c.model_dump() for c in cands]})
+
+    def tool_schema(tables: list[str] | None = None, domain: str | None = None) -> str:
+        ctx.emit("tool", {"name": "get_schema", "summary": ", ".join(tables or []) or (domain or "")})
+        return _dump(describe_tables(ctx.kb, tables=tables, domain=domain))
+
+    def tool_sql(sql: str, purpose: str) -> str:
+        if ctx.budget.sql_exhausted():
+            return _dump({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); answer from the evidence you have"})
+        ctx.budget.sql_calls += 1
+        qid = ctx.next_id("q")
+        ctx.emit("tool", {"name": "run_sql", "summary": purpose})
+        try:
+            res = run_select(ctx.engine, sql, known_tables=ctx.kb.table_names(),
+                             timeout_s=ctx.settings.sql_query_timeout_sec, max_rows=ctx.settings.max_sql_rows)
+        except (SqlRejected, sqlalchemy.exc.SQLAlchemyError) as err:
+            msg = str(err).splitlines()[0]
+            ctx.evidence[qid] = Evidence(source_type="sql", source_id=qid, description=purpose,
+                                         content={"sql": sql, "error": msg}, execution_status="error")
+            return _dump({"evidence_id": qid, "error": msg})
+        ctx.results[qid] = res
+        ctx.evidence[qid] = Evidence(
+            source_type="sql", source_id=qid, description=purpose,
+            content={"sql": sql, "columns": res.columns, "row_count": res.row_count, "truncated": res.truncated},
+            execution_status="success" if res.row_count else "empty",
+        )
+        return _dump({"evidence_id": qid, "columns": res.columns, "row_count": res.row_count, "truncated": res.truncated,
+                      "rows": [_norm_row(r) for r in res.rows[:PREVIEW_ROWS]]})
+
+    def _resolve(op: Operand) -> Any:
+        if isinstance(op, CellRef):
+            res = ctx.results.get(op.evidence_id)
+            if res is None:
+                raise ValueError(f"no SQL result {op.evidence_id}")
+            if op.column not in res.columns or not 0 <= op.row < res.row_count:
+                raise ValueError(f"{op.evidence_id} has no row {op.row} / column {op.column}")
+            return _norm_row(res.rows[op.row])[res.columns.index(op.column)]
+        if isinstance(op, ColumnRef):
+            res = ctx.results.get(op.evidence_id)
+            if res is None or op.column not in res.columns:
+                raise ValueError(f"{op.evidence_id} has no column {op.column}")
+            i = res.columns.index(op.column)
+            return [_norm_row(r)[i] for r in res.rows]
+        ev = ctx.evidence.get(op.evidence_id)
+        if ev is None:
+            raise ValueError(f"no evidence {op.evidence_id}")
+        if ev.source_type == "calculation":
+            found = [ev.content["result"]] if isinstance(ev.content.get("result"), (int, float)) else []
+        elif ev.source_type in ("document", "knowledge_db"):
+            found = extract_numbers(json.dumps(ev.content, ensure_ascii=False))
+        else:
+            raise ValueError("value operands must cite document, glossary or calculation evidence")
+        if not any(abs(f - op.value) <= 1e-9 * max(1.0, abs(op.value)) for f in found):
+            raise ValueError(f"{op.value} does not appear in {op.evidence_id}")
+        return op.value
+
+    def tool_calc(operation: str, operands: dict[str, Operand], params: dict[str, Any] | None = None) -> str:
+        params = params or {}
+        fn = CALCULATIONS.get(operation)
+        if fn is None:
+            return _dump({"error": f"unknown operation {operation}; use one of {sorted(CALCULATIONS)}"})
+        try:
+            if operation == "rank":
+                ref = operands["rows"]
+                res = ctx.results[ref.evidence_id]
+                rows = [dict(zip(res.columns, _norm_row(r))) for r in res.rows]
+                result = fn(rows, ref.column, bool(params.get("descending", True)))
+            else:
+                args = {k: _resolve(v) for k, v in operands.items()}
+                if operation == "growth_rate":
+                    args["periods"] = int(params["periods"])
+                result = fn(**args)
+        except (KeyError, ValueError, TypeError, ZeroDivisionError) as err:
+            return _dump({"error": f"{type(err).__name__}: {err}"})
+        cid = ctx.next_id("c")
+        formula = f"{operation}({', '.join(f'{k}={v.model_dump()}' for k, v in operands.items())})"
+        ctx.evidence[cid] = Evidence(source_type="calculation", source_id=cid, description=operation,
+                                     content={"result": result, "formula": formula,
+                                              "inputs": {k: v.model_dump() for k, v in operands.items()}},
+                                     execution_status="success")
+        ctx.emit("tool", {"name": "calculate", "summary": operation})
+        return _dump({"evidence_id": cid, "result": result, "formula": formula})
+
+    def tool_search(query: str, k: int = 5) -> str:
+        if ctx.store is None:
+            return _dump({"error": "document search is not available"})
+        out = []
+        for h in ctx.store.search(query, k=k):
+            did = ctx.next_id("d")
+            cit = {"source": "document", "filename": h.filename, "page": h.page, "chunk_id": h.chunk_id}
+            ctx.evidence[did] = Evidence(source_type="document", source_id=did, description=f"{h.filename} p.{h.page}",
+                                         content=h.text, execution_status="success", citation=cit)
+            out.append({"evidence_id": did, **h.model_dump()})
+        ctx.emit("tool", {"name": "search_documents", "summary": f"{len(out)} passages"})
+        return _dump({"hits": out})
+
+    def tool_glossary(term: str) -> str:
+        entry = lookup_glossary(ctx.kb, term)
+        ctx.emit("tool", {"name": "lookup_glossary", "summary": term})
+        if entry is None:
+            return _dump({"error": f"no glossary entry for {term!r}"})
+        gid = ctx.next_id("g")
+        ctx.evidence[gid] = Evidence(source_type="knowledge_db", source_id=gid, description=f"glossary: {entry.id}",
+                                     content=entry.model_dump(), execution_status="success",
+                                     citation={"source": "knowledge_db", "filename": "glossary.json"})
+        return _dump({"evidence_id": gid, **entry.model_dump()})
+
+    def tool_clarify(question: str, options: list[str] | None = None) -> str:
+        return "ok"
+
+    def tool_submit(answer: FinalAnswer) -> str:
+        return "submitted"
+
+    def mk(fn, name, schema, desc):
+        return StructuredTool.from_function(func=fn, name=name, args_schema=schema, description=desc)
+
+    return [
+        mk(tool_resolve, "resolve_entities", ResolveArgs, "Find knowledge-DB entities (with canonical ids) named in text."),
+        mk(tool_schema, "get_schema", SchemaArgs, "Columns, units, measure kinds and data-quality rules of tables."),
+        mk(tool_sql, "run_sql", SqlArgs, "Run one read-only SELECT on the operational database. Apply the tables' dq_rules."),
+        mk(tool_calc, "calculate", CalcArgs, "Do arithmetic on evidence values. Never compute numbers yourself."),
+        mk(tool_search, "search_documents", SearchArgs, "Search company documents; returns passages with file and page."),
+        mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
+        mk(tool_clarify, "ask_clarification", ClarifyArgs, "Finish by asking the user to clarify an ambiguous question."),
+        mk(tool_submit, "submit_answer", SubmitArgs, "Finish by submitting the final structured answer."),
+    ]

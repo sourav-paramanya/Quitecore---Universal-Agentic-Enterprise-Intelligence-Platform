@@ -1,0 +1,147 @@
+import json
+from datetime import date
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import StaticPool
+
+from app.agent.models import Budget
+from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
+from app.core.config import Settings
+from app.knowledge.structured_kb import load_knowledge_base
+from app.rag.documents import Chunk
+from app.rag.embeddings import HashEmbedder
+from app.rag.store import DocumentStore
+
+KB = load_knowledge_base()
+
+
+@pytest.fixture
+def engine():
+    eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
+        c.execute(text("INSERT INTO oil_sale VALUES (23, 100.0), (24, 50.0), (25, 75.0)"))
+    return eng
+
+
+@pytest.fixture
+def ctx(engine, tmp_path):
+    store = DocumentStore(tmp_path, "docs", HashEmbedder())
+    store.replace_document("emrd.pdf", [
+        Chunk(chunk_id="p009_c01", filename="emrd.pdf", page=9, text="Chevron supplies 55% to 60% of domestic gas."),
+        Chunk(chunk_id="p010_c01", filename="emrd.pdf", page=10, text="SLNG adds 500 MMscfd of regasification capacity."),
+    ])
+    events = []
+    c = ToolContext(
+        kb=KB, engine=engine, store=store, settings=Settings(_env_file=None, agent_max_sql=2),
+        as_of=date(2026, 10, 12), budget=Budget(max_turns=8, max_sql=2, deadline=1e12, max_input_tokens=10**6),
+        on_event=lambda kind, data: events.append((kind, data)),
+    )
+    c.events = events
+    return c
+
+
+def tools(ctx):
+    return {t.name: t for t in build_tools(ctx)}
+
+
+def call(ctx, name, **args):
+    return json.loads(tools(ctx)[name].invoke(args))
+
+
+def test_tool_names_and_terminal_set(ctx):
+    assert set(tools(ctx)) == {"resolve_entities", "get_schema", "run_sql", "calculate", "search_documents",
+                               "lookup_glossary", "ask_clarification", "submit_answer"}
+    assert TERMINAL_TOOLS == {"submit_answer", "ask_clarification"}
+
+
+def test_run_sql_records_evidence_and_preview(ctx):
+    r = call(ctx, "run_sql", sql="SELECT org_id, sale FROM oil_sale ORDER BY org_id", purpose="sales by org")
+    assert r["evidence_id"] == "q1" and r["columns"] == ["org_id", "sale"] and r["row_count"] == 3
+    assert r["rows"][0] == [23, 100.0]
+    assert ctx.evidence["q1"].execution_status == "success" and ctx.evidence["q1"].source_type == "sql"
+    assert ctx.results["q1"].rows[2] == (25, 75.0)
+    assert ctx.budget.sql_calls == 1
+    assert ctx.events[-1][0] == "tool" and ctx.events[-1][1]["name"] == "run_sql"
+
+
+def test_run_sql_zero_rows_is_empty_evidence(ctx):
+    r = call(ctx, "run_sql", sql="SELECT sale FROM oil_sale WHERE org_id = 999", purpose="x")
+    assert r["row_count"] == 0 and ctx.evidence[r["evidence_id"]].execution_status == "empty"
+
+
+def test_run_sql_rejected_write_returns_error(ctx):
+    r = call(ctx, "run_sql", sql="DELETE FROM oil_sale", purpose="x")
+    assert "error" in r and ctx.evidence[r["evidence_id"]].execution_status == "error"
+
+
+def test_run_sql_budget_exhausted(ctx):
+    call(ctx, "run_sql", sql="SELECT 1 AS x FROM oil_sale", purpose="a")
+    call(ctx, "run_sql", sql="SELECT 2 AS x FROM oil_sale", purpose="b")
+    r = call(ctx, "run_sql", sql="SELECT 3 AS x FROM oil_sale", purpose="c")
+    assert r == {"error": "SQL budget exhausted (2 queries); answer from the evidence you have"}
+    assert ctx.budget.sql_calls == 2
+
+
+def test_calculate_from_sql_cells(ctx):
+    call(ctx, "run_sql", sql="SELECT org_id, sale FROM oil_sale ORDER BY org_id", purpose="x")
+    r = call(ctx, "calculate", operation="percentage_change",
+             operands={"old": {"evidence_id": "q1", "row": 1, "column": "sale"},
+                       "new": {"evidence_id": "q1", "row": 0, "column": "sale"}})
+    assert r["evidence_id"] == "c1" and r["result"] == pytest.approx(100.0)
+    assert "percentage_change" in r["formula"]
+    assert ctx.evidence["c1"].source_type == "calculation"
+
+
+def test_calculate_whole_column_sum(ctx):
+    call(ctx, "run_sql", sql="SELECT sale FROM oil_sale", purpose="x")
+    r = call(ctx, "calculate", operation="sum", operands={"values": {"evidence_id": "q1", "column": "sale"}})
+    assert r["result"] == 225.0
+
+
+def test_calculate_with_document_value(ctx):
+    hits = call(ctx, "search_documents", query="SLNG regasification capacity", k=1)
+    did = hits["hits"][0]["evidence_id"]
+    call(ctx, "run_sql", sql="SELECT sale FROM oil_sale WHERE org_id = 23", purpose="x")
+    r = call(ctx, "calculate", operation="share",
+             operands={"part": {"evidence_id": "q1", "row": 0, "column": "sale"}, "total": {"evidence_id": did, "value": 500}})
+    assert r["result"] == pytest.approx(20.0)
+
+
+def test_calculate_rejects_value_not_in_document(ctx):
+    did = call(ctx, "search_documents", query="SLNG", k=1)["hits"][0]["evidence_id"]
+    r = call(ctx, "calculate", operation="sum", operands={"values": {"evidence_id": did, "value": 777}})
+    assert "error" in r
+
+
+def test_calculate_rank_column(ctx):
+    call(ctx, "run_sql", sql="SELECT org_id, sale FROM oil_sale", purpose="x")
+    r = call(ctx, "calculate", operation="rank", operands={"rows": {"evidence_id": "q1", "column": "sale"}})
+    assert [(row["org_id"], row["rank"]) for row in r["result"]] == [(23, 1), (25, 2), (24, 3)]
+
+
+def test_calculate_unknown_operation(ctx):
+    assert "error" in call(ctx, "calculate", operation="magic", operands={})
+
+
+def test_search_documents_returns_citations(ctx):
+    r = call(ctx, "search_documents", query="Chevron domestic gas share", k=1)
+    h = r["hits"][0]
+    assert (h["filename"], h["page"]) == ("emrd.pdf", 9)
+    assert ctx.evidence[h["evidence_id"]].citation == {"source": "document", "filename": "emrd.pdf", "page": 9, "chunk_id": "p009_c01"}
+
+
+def test_lookup_glossary_evidence(ctx):
+    r = call(ctx, "lookup_glossary", term="MMCFD")
+    assert r["id"] == "mmcfd" and r["evidence_id"].startswith("g")
+    assert ctx.evidence[r["evidence_id"]].citation == {"source": "knowledge_db", "filename": "glossary.json"}
+
+
+def test_resolve_entities_tool(ctx):
+    r = call(ctx, "resolve_entities", text="podma oil")
+    assert r["candidates"][0]["id"] == 23 and ctx.evidence[r["evidence_id"]].source_type == "entity"
+
+
+def test_get_schema_tool(ctx):
+    assert "oil_sale" in call(ctx, "get_schema", tables=["oil_sale"])["tables"]
