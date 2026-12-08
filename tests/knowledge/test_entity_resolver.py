@@ -44,3 +44,13 @@ def test_no_entity_in_generic_question(kb):
 
 def test_generic_word_alone_is_not_an_entity(kb):
     assert ("oil_product", 21) not in ids(entity_hints("total oil sales last month", kb))
+
+
+def test_single_word_of_long_name_is_a_hint(kb):
+    hints = ids(entity_hints("tittas gas er supply koto?", kb))
+    assert ("gas_field", 14) in hints and ("organization", 13) in hints
+
+
+def test_bangla_possessive_suffix_is_stripped(kb):
+    hints = ids(entity_hints("তিতাসের সরবরাহ কত?", kb))
+    assert ("gas_field", 14) in hints

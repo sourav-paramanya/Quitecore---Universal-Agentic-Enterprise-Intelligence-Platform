@@ -46,6 +46,13 @@ def _name_index(kb_id: int, kb: KnowledgeBase) -> list[tuple[str, int | str, str
     return index
 
 
+def _strip_bn_suffix(word: str, suffixes: list[str]) -> str:
+    for s in sorted(suffixes, key=len, reverse=True):
+        if word.endswith(s) and len(word) - len(s) >= 2 and not word.isascii():
+            return word[: -len(s)]
+    return word
+
+
 def _score(ngram: tuple[str, ...], name: tuple[str, ...], generic: set[str]) -> float:
     score = fuzz.ratio(" ".join(ngram), " ".join(name))
     if len(name) > 1 and len(ngram) == 1:
@@ -61,10 +68,11 @@ def resolve_entities(text: str, kb: KnowledgeBase, *, limit: int = 10, min_score
     generic = {g.casefold() for g in kb.banglish.get("generic_terms", [])}
     words = [terms.get(t, t) for t in _tokens(text)]
     words = [w for t in words for w in t.split()]  # a mapped term may be several words
+    words = [_strip_bn_suffix(w, kb.banglish.get("bn_suffixes", [])) for w in words]
     best: dict[tuple[str, int | str], EntityCandidate] = {}
     for etype, eid, ename, name in _name_index(id(kb), kb):
         n = len(name)
-        for size in {max(1, n - 1), n, n + 1}:
+        for size in {1, max(1, n - 1), n, n + 1}:
             for i in range(len(words) - size + 1):
                 ngram = tuple(words[i : i + size])
                 if all(w in generic or len(w) < 3 for w in ngram):

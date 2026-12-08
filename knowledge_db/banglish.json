@@ -1,5 +1,5 @@
 {
-  "_note": "Data for entity matching and query understanding. 'terms' maps Banglish/misspelt words to the English words used in entity names and the schema (applied word by word before fuzzy matching). 'generic_terms' are words too common to identify an entity on their own. 'name_suffixes' are corporate suffixes ignored when comparing names. Edit freely: no code change is needed.",
+  "_note": "Data for entity matching and query understanding. 'terms' maps Banglish/misspelt words to the English words used in entity names and the schema (applied word by word before fuzzy matching). 'generic_terms' are words too common to identify an entity on their own. 'name_suffixes' are corporate suffixes ignored when comparing names. Edit freely: no code change is needed. 'bn_suffixes' are Bangla case endings stripped from a word before matching (তিতাসের → তিতাস).",
   "terms": {
     "podma": "padma",
     "padda": "padma",
@@ -53,10 +53,61 @@
     "keno": "why"
   },
   "generic_terms": [
-    "oil", "gas", "field", "fields", "company", "companies", "petroleum", "sales", "sale", "production",
-    "supply", "stock", "coal", "mine", "sector", "national", "total", "the", "and", "how",
-    "much", "what", "which", "month", "year", "yesterday", "today", "terminal", "distribution",
-    "transmission", "fuel", "price", "er", "ar", "koto", "theke"
+    "oil",
+    "gas",
+    "field",
+    "fields",
+    "company",
+    "companies",
+    "petroleum",
+    "sales",
+    "sale",
+    "production",
+    "supply",
+    "stock",
+    "coal",
+    "mine",
+    "sector",
+    "national",
+    "total",
+    "the",
+    "and",
+    "how",
+    "much",
+    "what",
+    "which",
+    "month",
+    "year",
+    "yesterday",
+    "today",
+    "terminal",
+    "distribution",
+    "transmission",
+    "fuel",
+    "price",
+    "er",
+    "ar",
+    "koto",
+    "theke"
   ],
-  "name_suffixes": ["plc", "limited", "ltd", "ltd.", "company", "co.", "পিএলসি", "লিমিটেড", "লিঃ", "কোম্পানি"]
+  "name_suffixes": [
+    "plc",
+    "limited",
+    "ltd",
+    "ltd.",
+    "company",
+    "co.",
+    "পিএলসি",
+    "লিমিটেড",
+    "লিঃ",
+    "কোম্পানি"
+  ],
+  "bn_suffixes": [
+    "এর",
+    "ের",
+    "র",
+    "কে",
+    "তে",
+    "য়ের"
+  ]
 }
