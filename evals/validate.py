@@ -12,9 +12,9 @@ from app.sql.guard import select_sql_problem
 from evals.schema import Dataset, EvalCase
 
 CATEGORY_TARGETS: dict[str, int] = {
-    "company_knowledge": 20,
-    "direct_sql": 30,
-    "comparison": 25,
+    "company_knowledge": 27,
+    "direct_sql": 33,
+    "comparison": 26,
     "investigation": 10,
     "hybrid": 10,
     "unanswerable": 12,

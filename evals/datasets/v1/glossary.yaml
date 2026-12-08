@@ -1,0 +1,80 @@
+# Glossary definition questions: answered word for word from knowledge_db/glossary.json (spec §4.9).
+# English cases check the glossary's wording; bn/banglish cases check the citation only (D2: Bangla answers).
+
+- id: gl-001
+  question: "What does MMCFD mean?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    citations: [{source: knowledge_db, filename: glossary.json}]
+    must_mention: ["average of the daily values"]
+
+- id: gl-002
+  question: "What is closing stock?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    citations: [{source: knowledge_db, filename: glossary.json}]
+    must_mention: ["last reported day"]
+
+- id: gl-003
+  question: "এলএনজি বলতে কী বোঝায়?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    citations: [{source: knowledge_db, filename: glossary.json}]
+
+- id: gl-004
+  question: "এমটি (MT) এককটি কী?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    citations: [{source: knowledge_db, filename: glossary.json}]
+
+- id: gl-005
+  question: "NOC mane ki?"
+  language: banglish
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    citations: [{source: knowledge_db, filename: glossary.json}]
+
+- id: gl-006
+  question: "IOC gas bolte ki bujhay?"
+  language: banglish
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    citations: [{source: knowledge_db, filename: glossary.json}]
+
+# 'gas supply' is a glossary term marked figure: true, so a bare question about it asks for the number.
+- id: gl-007
+  question: "gotokal gas supply koto chilo?"
+  language: banglish
+  category: direct_sql
+  as_of: 2026-10-12
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    tables: [gas_production]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND report_date::date = '2026-10-11'
+  notes: "Gas supply = NOC + IOC + LNG (glossary gas_supply)."

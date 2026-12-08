@@ -169,7 +169,7 @@
     - 500
     - 600
     - 500
-  notes: rate
+  notes: "rate. The combined capacity (1000-1100 MMscfd) is not printed on page 10, so it is not an expected value; an answer may derive it with calculate."
 
 - id: hy-007
   question: বিবিয়ানাকে দেশের সবচেয়ে বড় গ্যাসক্ষেত্র বলা হয় — সেপ্টেম্বর ২০২৬-এর তথ্যেও কি এটি শীর্ষে ছিল?

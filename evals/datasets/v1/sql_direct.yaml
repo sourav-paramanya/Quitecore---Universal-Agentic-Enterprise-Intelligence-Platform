@@ -497,11 +497,10 @@
     tables:
     - oil_stock
     reference_sql: |-
-      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
-      SELECT SUM(present_stock) FROM k
-      WHERE org_id IN (23, 24, 25) AND report_date::date = (
-        SELECT MAX(report_date::date) FROM k WHERE org_id IN (23, 24, 25) AND report_date::date <= '2026-09-30')
-  notes: level; never SUM across days.
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id)),
+      last AS (SELECT org_id, MAX(report_date::date) AS d FROM k WHERE org_id IN (23, 24, 25) AND report_date::date <= '2026-09-30' GROUP BY org_id)
+      SELECT SUM(k.present_stock) FROM k JOIN last ON k.org_id = last.org_id AND k.report_date::date = last.d
+  notes: level; each company's last reported day on or before 2026-09-30; never SUM across days.
 
 - id: ds-026
   question: jet fual er gotokal er bikri koto?

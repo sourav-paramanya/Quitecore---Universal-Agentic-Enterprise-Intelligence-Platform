@@ -1,0 +1,70 @@
+# Follow-up questions: `history` holds the earlier user messages of the same conversation (spec §4.6, §4.9).
+
+- id: fu-001
+  question: "ar Jamuna er?"
+  language: banglish
+  category: direct_sql
+  as_of: 2026-10-12
+  history: ["Padma oil er gotokal er total tel bikri koto?"]
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities: [{type: organization, id: 24}]
+    tables: [oil_sale]
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 24 AND report_date::date = '2026-10-11'
+
+- id: fu-002
+  question: "And Tullow's?"
+  language: en
+  category: direct_sql
+  as_of: 2026-10-12
+  history: ["What was Chevron's average daily gas production in September 2026?"]
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities: [{type: organization, id: 29}]
+    tables: [gas_production]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id = 29 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: rate
+
+- id: fu-003
+  question: "সার খাতের সাথে তুলনা করো।"
+  language: bn
+  category: comparison
+  as_of: 2026-10-12
+  history: ["গত মাসে বিদ্যুৎ খাতে গড় দৈনিক গ্যাস সরবরাহ কত ছিল?"]
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: [{type: sector, id: 1}, {type: sector, id: 2}]
+    tables: [gas_distribution]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total
+        FROM g WHERE sector_id IN (1, 2) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY sector_id ORDER BY sector_id
+  notes: rate
+
+- id: fu-004
+  question: "When was it established?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  history: ["What does BPC do?"]
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 2}]
+    values: [1976]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 3}]
