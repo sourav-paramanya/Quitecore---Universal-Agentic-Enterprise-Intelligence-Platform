@@ -38,6 +38,7 @@ class EntityRef(_Model):
 class Citation(_Model):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    source: Literal["document", "knowledge_db"] = "document"
     filename: str
     page: int | None = None
 
@@ -64,6 +65,7 @@ class EvalCase(_Model):
     category: Category
     has_typo: bool = False
     as_of: date
+    history: list[str] = []
     expected: Expected
     reviewed: bool = False
     notes: str = ""

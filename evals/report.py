@@ -64,9 +64,9 @@ def summarize(report: EvalReport) -> ReportSummary:
         for c in s.checks:
             applied[c.name].append(c.passed)
 
-    should_abstain = [s for s in ok if s.expected_status in ("not_found", "ambiguous")]
+    should_abstain = [s for s in scores if s.expected_status in ("not_found", "ambiguous")]
     false_supported = (
-        _rate(sum(s.result.status == "supported" for s in should_abstain), len(should_abstain))
+        _rate(sum(s.result is not None and s.result.status == "supported" for s in should_abstain), len(should_abstain))
         if should_abstain
         else None
     )

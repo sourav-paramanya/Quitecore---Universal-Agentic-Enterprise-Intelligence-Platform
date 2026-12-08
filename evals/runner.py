@@ -15,7 +15,7 @@ from evals.scoring import CaseScore, CheckResult, LatencyBudgets, error_score, s
 class Pipeline(Protocol):
     name: str
 
-    def answer(self, question: str, *, as_of: date) -> PipelineResult: ...
+    def answer(self, question: str, *, as_of: date, history: list[str] = []) -> PipelineResult: ...
 
 
 class OraclePipeline:
@@ -27,7 +27,7 @@ class OraclePipeline:
         self._ds = ds
         self._cases: dict[tuple[str, date], EvalCase] = {(c.question, c.as_of): c for c in ds.cases}
 
-    def answer(self, question: str, *, as_of: date) -> PipelineResult:
+    def answer(self, question: str, *, as_of: date, history: list[str] = []) -> PipelineResult:
         case = self._cases[(question, as_of)]
         e = case.expected
         return PipelineResult(
@@ -41,7 +41,16 @@ class OraclePipeline:
         )
 
 
-PIPELINES: dict[str, Callable[[Dataset], Pipeline]] = {"oracle": OraclePipeline}
+def _assistant(ds: Dataset) -> Pipeline:
+    """The real assistant, built from settings (imported lazily: evals must not need app at import time)."""
+    from app.agent.eval_pipeline import AssistantPipeline
+    from app.agent.graph import Assistant
+    from app.core.config import get_settings
+
+    return AssistantPipeline(Assistant.from_settings(get_settings()))
+
+
+PIPELINES: dict[str, Callable[[Dataset], Pipeline]] = {"oracle": OraclePipeline, "assistant": _assistant}
 
 
 class EvalReport(BaseModel):
@@ -58,10 +67,12 @@ def _run_case(case: EvalCase, pipeline: Pipeline, expected_numbers: list[float],
 
     def call() -> None:
         try:
-            outcome["result"] = pipeline.answer(case.question, as_of=case.as_of)
-        except Exception as e:  # a failing pipeline must not stop the run
+            kwargs = {"history": list(case.history)} if case.history else {}
+            outcome["result"] = pipeline.answer(case.question, as_of=case.as_of, **kwargs)
+        except BaseException as e:  # a failing pipeline (even SystemExit) must not stop the run
             outcome["error"] = e
 
+    timeout_s = timeout_s * (len(case.history) + 1)
     started = time.perf_counter()
     worker = threading.Thread(target=call, daemon=True, name=f"eval-{case.id}")
     worker.start()

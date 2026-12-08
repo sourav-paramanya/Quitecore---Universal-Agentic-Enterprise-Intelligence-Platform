@@ -100,3 +100,42 @@ def test_stale_or_missing_golden_fails_the_case_visibly():
     assert not stale.passed
     fresh = next(s for s in rep.scores if s.case_id == "oil-001")
     assert fresh.passed and all(c.name != "golden" for c in fresh.checks)
+
+
+class HistoryPipeline:
+    name = "history"
+
+    def __init__(self):
+        self.seen = []
+
+    def answer(self, question, *, as_of, history=()):
+        self.seen.append(list(history))
+        time.sleep(0.3)
+        return PipelineResult(route="rag", status="supported")
+
+
+def test_history_is_passed_and_extends_timeout(tmp_path):
+    from evals.schema import Dataset, EvalCase
+
+    case = EvalCase.model_validate({
+        "id": "f-001", "question": "ar Jamuna er?", "language": "banglish", "category": "direct_sql",
+        "as_of": "2026-10-12", "history": ["Padma er bikri?"],
+        "expected": {"route": "rag", "status": "supported"},
+    })
+    ds = Dataset(directory=tmp_path, cases=[case], golden={})
+    p = HistoryPipeline()
+    rep = run_eval(ds, p, timeout_s=0.2)  # 0.2 * (1 + 1) = 0.4s > 0.3s sleep
+    assert rep.scores[0].error is None and p.seen == [["Padma er bikri?"]]
+
+
+class ExitPipeline:
+    name = "exit"
+
+    def answer(self, question, *, as_of, history=()):
+        raise SystemExit(3)
+
+
+def test_system_exit_in_pipeline_is_recorded():
+    ds = load_dataset(MINI_VALID)
+    rep = run_eval(ds, ExitPipeline())
+    assert all(s.error == "SystemExit: 3" for s in rep.scores)

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.knowledge.structured_kb import KnowledgeBase
+from app.knowledge.structured_kb import DEFAULT_KB_DIR, KnowledgeBase
 from app.sql.guard import select_sql_problem
 from evals.schema import Dataset, EvalCase
 
@@ -58,7 +58,7 @@ def _category_problem(case: EvalCase) -> str | None:
     return None
 
 
-def _case_issues(ds: Dataset, case: EvalCase, kb: KnowledgeBase, rag_dir: Path) -> list[Issue]:
+def _case_issues(ds: Dataset, case: EvalCase, kb: KnowledgeBase, rag_dir: Path, kb_dir: Path) -> list[Issue]:
     e = case.expected
     out: list[Issue] = []
 
@@ -76,8 +76,9 @@ def _case_issues(ds: Dataset, case: EvalCase, kb: KnowledgeBase, rag_dir: Path) 
         if problem:
             err("E04", problem)
     for cit in e.citations:
-        if not (rag_dir / cit.filename).is_file():
-            err("E05", f"cited file not found in {rag_dir.name}: {cit.filename}")
+        folder = kb_dir if cit.source == "knowledge_db" else rag_dir
+        if not (folder / cit.filename).is_file():
+            err("E05", f"cited file not found in {folder.name}: {cit.filename}")
     problem = _category_problem(case)
     if problem:
         err("E06", problem)
@@ -136,12 +137,12 @@ def _coverage_issues(ds: Dataset) -> list[Issue]:
     return issues
 
 
-def validate_dataset(ds: Dataset, kb: KnowledgeBase, rag_dir: Path) -> list[Issue]:
+def validate_dataset(ds: Dataset, kb: KnowledgeBase, rag_dir: Path, kb_dir: Path = DEFAULT_KB_DIR) -> list[Issue]:
     issues: list[Issue] = []
     for case_id, n in Counter(c.id for c in ds.cases).items():
         if n > 1:
             issues.append(Issue(case_id=case_id, severity="error", code="E01", message=f"id used {n} times"))
     for case in ds.cases:
-        issues.extend(_case_issues(ds, case, kb, rag_dir))
+        issues.extend(_case_issues(ds, case, kb, rag_dir, kb_dir))
     issues.extend(_coverage_issues(ds))
     return issues

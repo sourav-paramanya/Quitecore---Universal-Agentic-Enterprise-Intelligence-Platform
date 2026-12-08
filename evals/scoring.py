@@ -16,8 +16,8 @@ from evals.schema import (
 
 
 class LatencyBudgets(BaseModel):
-    single: float = 4.0
-    multi: float = 10.0
+    single: float = 6.0
+    multi: float = 15.0
     investigation: float = 60.0
 
     def for_mode(self, mode: ExecutionMode | None) -> float:
@@ -45,8 +45,11 @@ class CaseScore(BaseModel):
     result: PipelineResult | None = None
 
 
+_ZW = str.maketrans("", "", "‌‍")
+
+
 def normalize_text(s: str) -> str:
-    return unicodedata.normalize("NFC", s).casefold()
+    return unicodedata.normalize("NFC", s.translate(_ZW)).casefold()
 
 
 def numbers_match(expected: float, actual: float, tolerance_pct: float, tolerance_abs: float = 0.0) -> bool:

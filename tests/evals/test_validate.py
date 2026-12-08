@@ -220,3 +220,10 @@ def test_partial_case_with_empty_golden_is_error(kb, rag_dir):
     case = make_case(category="investigation", expected={"execution_mode": "investigation", "status": "partial"})
     issues = validate_dataset(dataset_of(case, golden=fresh(case, [])), kb, rag_dir)
     assert "E11" in codes(issues)
+
+
+def test_knowledge_db_citation_validated(kb, rag_dir):
+    ok = rag_case(citations=[{"source": "knowledge_db", "filename": "glossary.json"}])
+    bad = rag_case(citations=[{"source": "knowledge_db", "filename": "nope.json"}])
+    assert "E05" not in codes(validate_dataset(dataset_of(ok), kb, rag_dir))
+    assert "E05" in codes(validate_dataset(dataset_of(bad), kb, rag_dir))

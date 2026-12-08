@@ -67,3 +67,11 @@ def test_markdown_contains_category_table_and_bangla():
     md = render_markdown(rep, summarize(rep))
     assert "direct_sql" in md
     assert "পদ্মা অয়েলের বিক্রি কত?" in md
+
+
+def test_false_supported_counts_errors_in_denominator():
+    s = summarize(report_of(
+        score("a", status="not_found", got="supported", passed=False),
+        score("b", status="not_found", error="ValueError: x", passed=False),
+    ))
+    assert s.false_supported_rate == 0.5

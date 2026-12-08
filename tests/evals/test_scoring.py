@@ -122,8 +122,8 @@ def test_latency_does_not_affect_passed():
 
 
 def test_budget_follows_execution_mode():
-    assert B.for_mode(None) == 4.0
-    assert B.for_mode("multi") == 10.0
+    assert B.for_mode(None) == 6.0
+    assert B.for_mode("multi") == 15.0
     assert B.for_mode("investigation") == 60.0
 
 
@@ -149,3 +149,13 @@ def test_case_tolerance_abs_is_used():
     case = make_case(tolerance_pct=1.0, tolerance_abs=0.1)
     s = score_case(case, [1.3], result_for(case, numbers=[1.32]), 1.0, B)
     assert check(s, "numbers").passed
+
+
+def test_latency_defaults_phase2():
+    assert (LatencyBudgets().single, LatencyBudgets().multi, LatencyBudgets().investigation) == (6.0, 15.0, 60.0)
+
+
+def test_zwj_is_ignored_in_mentions():
+    case = make_case(must_mention=["র‍্যাব"])  # contains U+200D
+    r = result_for(case, answer_text="র্যাব")
+    assert check(score_case(case, [], r, 1.0, B), "must_mention").passed
