@@ -6,10 +6,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import sqlalchemy
-from sqlalchemy import text
 
+from app.sql.executor import SqlRejected, run_select
 from evals.schema import Dataset, GoldenEntry, sql_fingerprint
-from evals.validate import select_sql_problem
 
 
 def _numbers(rows: list[tuple]) -> list[float]:
@@ -19,18 +18,6 @@ def _numbers(rows: list[tuple]) -> list[float]:
         for cell in row
         if isinstance(cell, (int, float, Decimal)) and not isinstance(cell, bool)
     ]
-
-
-def _run_read_only(engine: sqlalchemy.Engine, sql: str, timeout_s: int) -> list[tuple]:
-    with engine.connect() as conn:
-        trans = conn.begin()
-        try:
-            if engine.dialect.name == "postgresql":
-                conn.execute(text("SET TRANSACTION READ ONLY"))
-                conn.execute(text(f"SET LOCAL statement_timeout = {int(timeout_s * 1000)}"))
-            return [tuple(r) for r in conn.execute(text(sql)).fetchall()]
-        finally:
-            trans.rollback()
 
 
 def materialize_golden(
@@ -47,15 +34,18 @@ def materialize_golden(
         sql = case.expected.reference_sql
         if sql is None or (only_stale and ds.golden_status(case) == "fresh"):
             continue
-        problem = select_sql_problem(sql)
-        if problem:
-            errors.append(f"{case.id}: {problem}")
-            continue
         try:
-            rows = _run_read_only(engine, sql, timeout_s)
+            result = run_select(engine, sql, known_tables=None, timeout_s=timeout_s, max_rows=max_values)
+        except SqlRejected as err:
+            errors.append(f"{case.id}: {err}")
+            continue
         except sqlalchemy.exc.SQLAlchemyError as err:
             errors.append(f"{case.id}: {type(err).__name__}: {str(err).splitlines()[0]}")
             continue
+        if result.truncated:
+            errors.append(f"{case.id}: more than {max_values} rows returned; aggregate the query")
+            continue
+        rows = result.rows
         if any(cell is None for row in rows for cell in row):
             errors.append(f"{case.id}: NULL in the result; no data is not a zero answer")
             continue

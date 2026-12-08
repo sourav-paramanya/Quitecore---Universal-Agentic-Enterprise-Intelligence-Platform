@@ -48,10 +48,10 @@ def _materialize(args: argparse.Namespace) -> int:
     if not settings.sql_database_uri:
         print("SQL_DATABASE_URI is not set")
         return 2
-    from sqlalchemy import create_engine
+    from app.sql.executor import make_readonly_engine
 
     ds = load_dataset(args.dataset)
-    engine = create_engine(settings.sql_database_uri)
+    engine = make_readonly_engine(settings.sql_database_uri)
     try:
         golden, errors = materialize_golden(
             ds, engine, timeout_s=settings.sql_query_timeout_sec, only_stale=not args.all
