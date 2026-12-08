@@ -1,16 +1,15 @@
 """Run a pipeline over a dataset and collect per-case scores."""
 
+import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import date, datetime
 from typing import Protocol
 
 from pydantic import BaseModel
 
 from evals.schema import Dataset, EvalCase, PipelineResult
-from evals.scoring import CaseScore, LatencyBudgets, error_score, score_case
+from evals.scoring import CaseScore, CheckResult, LatencyBudgets, error_score, score_case
 
 
 class Pipeline(Protocol):
@@ -54,19 +53,35 @@ class EvalReport(BaseModel):
 
 def _run_case(case: EvalCase, pipeline: Pipeline, expected_numbers: list[float],
               budgets: LatencyBudgets, timeout_s: float) -> CaseScore:
-    executor = ThreadPoolExecutor(max_workers=1)
+    # A daemon thread, so a pipeline that never returns cannot keep the process alive.
+    outcome: dict[str, object] = {}
+
+    def call() -> None:
+        try:
+            outcome["result"] = pipeline.answer(case.question, as_of=case.as_of)
+        except Exception as e:  # a failing pipeline must not stop the run
+            outcome["error"] = e
+
     started = time.perf_counter()
-    try:
-        future = executor.submit(pipeline.answer, case.question, as_of=case.as_of)
-        result = future.result(timeout=timeout_s)
-    except FutureTimeout:
-        return error_score(case, f"timeout after {timeout_s}s", timeout_s)
-    except Exception as e:  # a failing pipeline must not stop the run
-        return error_score(case, f"{type(e).__name__}: {e}", time.perf_counter() - started)
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+    worker = threading.Thread(target=call, daemon=True, name=f"eval-{case.id}")
+    worker.start()
+    worker.join(timeout_s)
     latency = time.perf_counter() - started
-    return score_case(case, expected_numbers, result, latency, budgets)
+    if worker.is_alive():
+        return error_score(case, f"timeout after {timeout_s}s", timeout_s)
+    if "error" in outcome:
+        e = outcome["error"]
+        return error_score(case, f"{type(e).__name__}: {e}", latency)
+    return score_case(case, expected_numbers, outcome["result"], latency, budgets)
+
+
+def _with_golden_check(ds: Dataset, case: EvalCase, score: CaseScore) -> CaseScore:
+    """A stale or missing golden must fail visibly, not silently drop the numbers check."""
+    status = ds.golden_status(case)
+    if status not in ("stale", "missing") or score.error is not None:
+        return score
+    check = CheckResult(name="golden", passed=False, detail=f"golden {status}; run materialize")
+    return score.model_copy(update={"checks": [*score.checks, check], "passed": False})
 
 
 def run_eval(
@@ -79,7 +94,7 @@ def run_eval(
 ) -> EvalReport:
     started_at = datetime.now()
     scores = [
-        _run_case(case, pipeline, ds.expected_numbers(case), budgets, timeout_s)
+        _with_golden_check(ds, case, _run_case(case, pipeline, ds.expected_numbers(case), budgets, timeout_s))
         for case in ds.cases
         if case_ids is None or case.id in case_ids
     ]

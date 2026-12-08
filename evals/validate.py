@@ -134,7 +134,7 @@ def _case_issues(ds: Dataset, case: EvalCase, kb: KnowledgeBase, rag_dir: Path) 
             err("E10", "supported SQL/hybrid case needs reference_sql or values")
 
     golden = ds.golden_status(case)
-    if golden == "fresh" and not ds.golden[case.id].values and e.status == "supported":
+    if golden == "fresh" and not ds.golden[case.id].values and answerable:
         err("E11", "reference_sql returned no numbers; zero rows is not a zero answer")
     if golden in ("missing", "stale"):
         out.append(

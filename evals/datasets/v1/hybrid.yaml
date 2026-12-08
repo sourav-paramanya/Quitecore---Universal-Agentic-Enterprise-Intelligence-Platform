@@ -20,6 +20,7 @@
         SUM(production) AS domestic FROM p WHERE production_type = 'gas' AND gas_cat IN ('NOC', 'IOC') AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
       SELECT AVG(chevron), AVG(domestic), ROUND((AVG(chevron) / AVG(domestic) * 100)::numeric, 1) FROM d
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 9
@@ -48,6 +49,7 @@
         SELECT report_date::date AS d, SUM(production) AS day_total
         FROM p WHERE production_type = 'gas' AND org_id = 31 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 10
@@ -75,6 +77,7 @@
       d AS (SELECT report_date::date AS d, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND org_id = 32 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
       SELECT AVG(day_total), ROUND((AVG(day_total) / 500 * 100)::numeric, 1) FROM d
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 10
@@ -102,6 +105,7 @@
         FROM g WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
       SELECT AVG(titas), AVG(total), ROUND((AVG(titas) / AVG(total) * 100)::numeric, 1) FROM d
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 6
@@ -126,6 +130,7 @@
       WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
       SELECT SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 7
@@ -156,6 +161,7 @@
         SELECT report_date::date AS d, SUM(production) AS day_total
         FROM p WHERE production_type = 'gas' AND gas_cat = 'LNG' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 10
@@ -187,6 +193,7 @@
         WHERE production_type = 'gas' AND gas_field_id IS NOT NULL AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
       SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC LIMIT 3
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 9
@@ -220,6 +227,7 @@
         SUM(CASE WHEN org_id = 25 THEN sale END)
       FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 8
@@ -248,8 +256,9 @@
       f AS (SELECT gas_field_id, AVG(day_total) AS avg_rate FROM (
         SELECT report_date::date AS d, gas_field_id, SUM(production) AS day_total FROM p
         WHERE production_type = 'gas' AND org_id = 10 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
-      SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC
+      SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC LIMIT 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 5
@@ -277,6 +286,7 @@
         SELECT report_date::date AS d, SUM(production) AS day_total
         FROM p WHERE production_type = 'gas' AND org_id = 11 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     citations:
     - filename: Energy and Mineral Resources Division.pdf
       page: 5

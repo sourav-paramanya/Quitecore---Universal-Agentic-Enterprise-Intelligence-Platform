@@ -48,11 +48,18 @@ def test_non_numeric_cells_are_skipped_row_major(engine):
     assert golden["a"].row_count == 2
 
 
-def test_null_result_gives_empty_values(engine):
+def test_null_result_is_error(engine):
     golden, errors = materialize_golden(
         ds_of(case("a", "SELECT SUM(sale) FROM oil_sale WHERE org_id = 999")), engine, timeout_s=5)
+    assert "a" not in golden
+    assert len(errors) == 1 and "NULL" in errors[0]
+
+
+def test_zero_rows_give_empty_values(engine):
+    golden, errors = materialize_golden(
+        ds_of(case("a", "SELECT sale FROM oil_sale WHERE org_id = 999")), engine, timeout_s=5)
     assert errors == []
-    assert golden["a"].values == [] and golden["a"].row_count == 1
+    assert golden["a"].values == [] and golden["a"].row_count == 0
 
 
 def test_non_select_is_rejected_not_executed(engine):
@@ -111,3 +118,11 @@ def test_write_then_load_marks_fresh(tmp_path, engine):
     write_golden(tmp_path / "golden.json", golden)
     ds = load_dataset(tmp_path)
     assert ds.golden_status(ds.cases[0]) == "fresh"
+
+
+def test_null_cell_is_error_not_silently_dropped(engine):
+    sql = ("SELECT SUM(CASE WHEN org_id = 25 THEN sale END), SUM(CASE WHEN org_id = 999 THEN sale END) "
+           "FROM oil_sale")
+    golden, errors = materialize_golden(ds_of(case("a", sql)), engine, timeout_s=5)
+    assert "a" not in golden
+    assert len(errors) == 1 and "NULL" in errors[0]

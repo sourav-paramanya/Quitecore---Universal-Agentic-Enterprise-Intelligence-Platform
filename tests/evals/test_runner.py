@@ -59,3 +59,44 @@ def test_case_ids_filter():
     ds = load_dataset(MINI_VALID)
     rep = run_eval(ds, OraclePipeline(ds), case_ids={"doc-001"})
     assert [s.case_id for s in rep.scores] == ["doc-001"]
+
+
+HANG_SCRIPT = """
+import threading
+from pathlib import Path
+from evals.dataset import load_dataset
+from evals.runner import run_eval
+
+class Hang:
+    name = "hang"
+    def answer(self, question, *, as_of):
+        threading.Event().wait()  # blocks forever
+
+ds = load_dataset(Path(r"{fixture}"))
+rep = run_eval(ds, Hang(), timeout_s=0.3, case_ids={{"doc-001"}})
+print(rep.scores[0].error)
+"""
+
+
+def test_hung_pipeline_does_not_block_process_exit(tmp_path):
+    import subprocess
+    import sys
+
+    from app.knowledge.structured_kb import REPO_ROOT
+
+    script = tmp_path / "hang.py"
+    script.write_text(HANG_SCRIPT.format(fixture=MINI_VALID), encoding="utf-8")
+    p = subprocess.run([sys.executable, str(script)], capture_output=True, cwd=REPO_ROOT, timeout=20)
+    assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
+    assert b"timeout after 0.3s" in p.stdout
+
+
+def test_stale_or_missing_golden_fails_the_case_visibly():
+    ds = load_dataset(Path(__file__).parent / "fixtures" / "mini")  # stale-001 has a stale golden
+    rep = run_eval(ds, OraclePipeline(ds))
+    stale = next(s for s in rep.scores if s.case_id == "stale-001")
+    golden = next(c for c in stale.checks if c.name == "golden")
+    assert not golden.passed and "stale" in golden.detail
+    assert not stale.passed
+    fresh = next(s for s in rep.scores if s.case_id == "oil-001")
+    assert fresh.passed and all(c.name != "golden" for c in fresh.checks)

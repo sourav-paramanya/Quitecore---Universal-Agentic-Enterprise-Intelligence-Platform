@@ -27,8 +27,9 @@
         SUM(CASE WHEN org_id = 23 THEN sale END),
         SUM(CASE WHEN org_id = 24 THEN sale END),
         SUM(CASE WHEN org_id = 25 THEN sale END)
-      FROM s WHERE oil_product_id = 19 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+      FROM s WHERE oil_product_id IN (12, 19) AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-002
   question: padma ar jamuna oil er ager maser bikri tulona koro, koto percent tofat?
@@ -51,6 +52,7 @@
       m AS (SELECT SUM(CASE WHEN org_id = 23 THEN sale END) AS a, SUM(CASE WHEN org_id = 24 THEN sale END) AS b FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01')
       SELECT a, b, ROUND((((a) - (b)) / NULLIF((b), 0) * 100)::numeric, 1) FROM m
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: percent = (Padma - Jamuna) / Jamuna
 
 - id: cp-003
@@ -69,6 +71,7 @@
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
       SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s WHERE report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-004
   question: Which oil marketing company sold the most octane in FY 2025-26?
@@ -98,6 +101,7 @@
         SUM(CASE WHEN org_id = 25 THEN sale END)
       FROM s WHERE oil_product_id = 17 AND report_date >= '2025-07-01' AND report_date < '2026-07-01'
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-005
   question: By what percent did total oil sales in September 2026 differ from August 2026?
@@ -115,6 +119,7 @@
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
       SELECT (SELECT SUM(sale) FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01'), (SELECT SUM(sale) FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'), ROUND(((((SELECT SUM(sale) FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01')) - ((SELECT SUM(sale) FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01'))) / NULLIF(((SELECT SUM(sale) FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01')), 0) * 100)::numeric, 1)
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-006
   question: diesel, octane ar petrol er ager maser bikri tulona koro
@@ -137,11 +142,12 @@
     reference_sql: |-
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
       SELECT
-        SUM(CASE WHEN oil_product_id = 19 THEN sale END),
+        SUM(CASE WHEN oil_product_id IN (12, 19) THEN sale END),
         SUM(CASE WHEN oil_product_id = 17 THEN sale END),
         SUM(CASE WHEN oil_product_id = 18 THEN sale END)
       FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-007
   question: পদ্মা অয়েলের ২০২৪-২৫ ও ২০২৫-২৬ অর্থবছরের ডিজেল বিক্রির তুলনা করো।
@@ -161,9 +167,10 @@
     - oil_sale
     reference_sql: |-
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
-      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN sale END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN sale END) AS b FROM s WHERE org_id = 23 AND oil_product_id = 19)
+      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN sale END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN sale END) AS b FROM s WHERE org_id = 23 AND oil_product_id IN (12, 19))
       SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-008
   question: Compare the average daily gas production of BAPEX, BGFCL and SGFL in September 2026.
@@ -189,6 +196,7 @@
         SELECT report_date::date AS d, org_id, SUM(production) AS day_total
         FROM p WHERE production_type = 'gas' AND org_id IN (9, 10, 11) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY org_id ORDER BY org_id
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-009
@@ -213,6 +221,7 @@
         SELECT report_date::date AS d, org_id, SUM(production) AS day_total
         FROM p WHERE production_type = 'gas' AND org_id IN (29, 30) AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY org_id ORDER BY org_id
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: 'rate: average daily over Apr-Sep 2026'
 
 - id: cp-010
@@ -235,6 +244,7 @@
         FROM p WHERE production_type = 'gas' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
       SELECT AVG(total), AVG(lng), ROUND((AVG(lng) / AVG(total) * 100)::numeric, 1) FROM d
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-011
@@ -255,6 +265,7 @@
         SELECT report_date::date AS d, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1) x
       GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-012
@@ -277,6 +288,7 @@
         WHERE production_type = 'gas' AND gas_field_id IS NOT NULL AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
       SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC LIMIT 5
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-013
@@ -303,6 +315,7 @@
         SELECT report_date::date AS d, gas_cat, SUM(production) AS day_total
         FROM p WHERE production_type = 'gas' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-014
@@ -327,6 +340,7 @@
         SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total
         FROM g WHERE sector_id IN (1, 2) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY sector_id ORDER BY sector_id
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-015
@@ -348,6 +362,7 @@
         SELECT report_date::date AS d, org_id, SUM(supply) AS day_total FROM g WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
       SELECT oi.org_short_name, o.avg_rate FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.avg_rate DESC
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-016
@@ -370,6 +385,7 @@
       m AS (SELECT AVG(CASE WHEN d < '2026-09-01' THEN day_total END) AS a, AVG(CASE WHEN d >= '2026-09-01' THEN day_total END) AS b FROM d)
       SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-017
@@ -396,6 +412,7 @@
         SELECT report_date::date AS d, org_id, SUM(supply) AS day_total
         FROM g WHERE sector_id = 1 AND org_id IN (14, 17) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY org_id ORDER BY org_id
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-018
@@ -416,6 +433,7 @@
       WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
       SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-019
   question: ২০২৪-২৫ এবং ২০২৫-২৬ অর্থবছরে বড়পুকুরিয়ার কয়লা উৎপাদনের পার্থক্য কত শতাংশ?
@@ -436,6 +454,7 @@
       m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN quantity_mt END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN quantity_mt END) AS b FROM c WHERE org_id = 20)
       SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-020
   question: Compare the end-of-September 2026 diesel stock of Padma, Jamuna and Meghna.
@@ -459,12 +478,13 @@
     - oil_stock
     reference_sql: |-
       WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
-      SELECT 'Padma', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+      SELECT 'Padma', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date <= '2026-09-30')
       UNION ALL
-      SELECT 'Jamuna', SUM(present_stock) FROM k WHERE org_id = 24 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 24 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+      SELECT 'Jamuna', SUM(present_stock) FROM k WHERE org_id = 24 AND oil_product_id IN (12, 19) AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 24 AND oil_product_id IN (12, 19) AND report_date::date <= '2026-09-30')
       UNION ALL
-      SELECT 'Meghna', SUM(present_stock) FROM k WHERE org_id = 25 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+      SELECT 'Meghna', SUM(present_stock) FROM k WHERE org_id = 25 AND oil_product_id IN (12, 19) AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND oil_product_id IN (12, 19) AND report_date::date <= '2026-09-30')
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: 'level: last reported day'
 
 - id: cp-021
@@ -486,10 +506,11 @@
     - oil_stock
     reference_sql: |-
       WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
-      SELECT 'end Aug', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-08-31')
+      SELECT 'end Aug', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date <= '2026-08-31')
       UNION ALL
-      SELECT 'end Sep', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+      SELECT 'end Sep', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date <= '2026-09-30')
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: 'level: last reported day of each month'
 
 - id: cp-022
@@ -511,6 +532,7 @@
       d AS (SELECT report_date::date AS d, SUM(inflow) AS i, SUM(outflow) AS o FROM t WHERE org_id = 12 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
       SELECT AVG(i), AVG(o) FROM d
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: cp-023
@@ -531,6 +553,7 @@
       SELECT op.product_name, SUM(s.sale) AS total FROM s JOIN oil_product op ON op.id = s.oil_product_id
       WHERE s.report_date >= '2026-09-01' AND s.report_date < '2026-10-01' GROUP BY 1 ORDER BY total DESC LIMIT 5
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-024
   question: What share of September 2026 oil sales did each marketing company have?
@@ -551,6 +574,7 @@
       SELECT oi.org_short_name, o.total, ROUND((o.total / SUM(o.total) OVER () * 100)::numeric, 1)
       FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.total DESC
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: cp-025
   question: meghana petroleum er gato 3 mash er masik bikri dekhao
@@ -571,3 +595,4 @@
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
       SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s WHERE org_id = 25 AND report_date >= '2026-07-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1

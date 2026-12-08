@@ -56,6 +56,9 @@ def materialize_golden(
         except sqlalchemy.exc.SQLAlchemyError as err:
             errors.append(f"{case.id}: {type(err).__name__}: {str(err).splitlines()[0]}")
             continue
+        if any(cell is None for row in rows for cell in row):
+            errors.append(f"{case.id}: NULL in the result; no data is not a zero answer")
+            continue
         values = _numbers(rows)
         if len(values) > max_values:
             errors.append(f"{case.id}: {len(values)} numbers returned (max {max_values}); aggregate the query")

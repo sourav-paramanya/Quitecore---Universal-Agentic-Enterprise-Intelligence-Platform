@@ -137,3 +137,15 @@ def test_error_score():
     case = make_case()
     s = error_score(case, "ValueError: boom", 2.0)
     assert not s.passed and not s.within_budget and s.error == "ValueError: boom" and s.checks == []
+
+
+def test_absolute_tolerance_for_small_percentages():
+    assert not numbers_match(1.3, 1.32, 1.0)
+    assert numbers_match(1.3, 1.32, 1.0, tolerance_abs=0.1)
+    assert not numbers_match(1.3, 1.45, 1.0, tolerance_abs=0.1)
+
+
+def test_case_tolerance_abs_is_used():
+    case = make_case(tolerance_pct=1.0, tolerance_abs=0.1)
+    s = score_case(case, [1.3], result_for(case, numbers=[1.32]), 1.0, B)
+    assert check(s, "numbers").passed

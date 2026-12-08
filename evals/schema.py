@@ -51,6 +51,7 @@ class Expected(_Model):
     reference_sql: str | None = None
     values: list[float] = []
     tolerance_pct: float = 0.5
+    tolerance_abs: float = 0.0
     citations: list[Citation] = []
     must_mention: list[str] = []
     must_not_mention: list[str] = []

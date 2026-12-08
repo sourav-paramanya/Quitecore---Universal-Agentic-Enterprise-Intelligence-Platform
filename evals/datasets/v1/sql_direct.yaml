@@ -38,7 +38,7 @@
     - oil_sale
     reference_sql: |-
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
-      SELECT SUM(sale) FROM s WHERE org_id = 25 AND oil_product_id = 19 AND report_date::date = '2026-10-11'
+      SELECT SUM(sale) FROM s WHERE org_id = 25 AND oil_product_id IN (12, 19) AND report_date::date = '2026-10-11'
 
 - id: ds-003
   question: গতকাল যমুনা অয়েলের অকটেন বিক্রি কত মেট্রিক টন?
@@ -94,7 +94,7 @@
     - oil_sale
     reference_sql: |-
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
-      SELECT SUM(sale) FROM s WHERE oil_product_id = 20 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+      SELECT SUM(sale) FROM s WHERE oil_product_id IN (11, 20) AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
 
 - id: ds-006
   question: ২০২৫-২৬ অর্থবছরে পদ্মা অয়েলের মোট ডিজেল বিক্রি কত?
@@ -114,7 +114,7 @@
     - oil_sale
     reference_sql: |-
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
-      SELECT SUM(sale) FROM s WHERE org_id = 23 AND oil_product_id = 19 AND report_date >= '2025-07-01' AND report_date < '2026-07-01'
+      SELECT SUM(sale) FROM s WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date >= '2025-07-01' AND report_date < '2026-07-01'
 
 - id: ds-007
   question: What was the national gas production yesterday?
@@ -427,8 +427,8 @@
     reference_sql: |-
       WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
       SELECT SUM(present_stock) FROM k
-      WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (
-        SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-10-11')
+      WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date = (
+        SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id IN (12, 19) AND report_date::date <= '2026-10-11')
   notes: 'level: last reported day.'
 
 - id: ds-023
@@ -474,8 +474,8 @@
     reference_sql: |-
       WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
       SELECT SUM(present_stock) FROM k
-      WHERE org_id = 24 AND oil_product_id = 20 AND report_date::date = (
-        SELECT MAX(report_date::date) FROM k WHERE org_id = 24 AND oil_product_id = 20 AND report_date::date <= '2026-09-30')
+      WHERE org_id = 24 AND oil_product_id IN (11, 20) AND report_date::date = (
+        SELECT MAX(report_date::date) FROM k WHERE org_id = 24 AND oil_product_id IN (11, 20) AND report_date::date <= '2026-09-30')
   notes: level
 
 - id: ds-025

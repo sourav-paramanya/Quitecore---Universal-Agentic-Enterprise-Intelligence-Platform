@@ -214,3 +214,9 @@ def test_coverage_counts():
     assert cov["category"]["comparison"] == 1
     assert cov["language"] == {"en": 2, "banglish": 1}
     assert cov["flags"] == {"has_typo": 1, "reviewed": 1, "total": 3}
+
+
+def test_partial_case_with_empty_golden_is_error(kb, rag_dir):
+    case = make_case(category="investigation", expected={"execution_mode": "investigation", "status": "partial"})
+    issues = validate_dataset(dataset_of(case, golden=fresh(case, [])), kb, rag_dir)
+    assert "E11" in codes(issues)

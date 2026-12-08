@@ -49,8 +49,8 @@ def normalize_text(s: str) -> str:
     return unicodedata.normalize("NFC", s).casefold()
 
 
-def numbers_match(expected: float, actual: float, tolerance_pct: float) -> bool:
-    return abs(actual - expected) <= max(abs(expected) * tolerance_pct / 100, 1e-9)
+def numbers_match(expected: float, actual: float, tolerance_pct: float, tolerance_abs: float = 0.0) -> bool:
+    return abs(actual - expected) <= max(abs(expected) * tolerance_pct / 100, tolerance_abs, 1e-9)
 
 
 def _citation_found(want: Citation, got: list[Citation]) -> bool:
@@ -79,7 +79,7 @@ def _checks(case: EvalCase, expected_numbers: list[float], r: PipelineResult) ->
         checks.append(CheckResult(name="entities", passed=not missing, detail=f"missing {missing}" if missing else ""))
     if expected_numbers:
         missing_n = [
-            n for n in expected_numbers if not any(numbers_match(n, a, e.tolerance_pct) for a in r.numbers)
+            n for n in expected_numbers if not any(numbers_match(n, a, e.tolerance_pct, e.tolerance_abs) for a in r.numbers)
         ]
         checks.append(
             CheckResult(name="numbers", passed=not missing_n, detail=f"missing {missing_n}" if missing_n else "")

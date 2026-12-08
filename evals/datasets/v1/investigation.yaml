@@ -17,9 +17,10 @@
     - coal_daily_production
     reference_sql: |-
       WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
-      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(quantity_mt), COUNT(DISTINCT report_date::date)
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(quantity_mt)
       FROM c WHERE org_id = 20 AND report_date >= '2026-06-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     must_not_mention:
     - caused by a strike
     - due to flooding
@@ -44,6 +45,7 @@
         SELECT report_date::date AS d, gas_cat, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND report_date >= '2026-07-01' AND report_date < '2026-09-01' GROUP BY 1, 2) x
       GROUP BY 1, 2 ORDER BY 1, 2
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate; breakdown by NOC/IOC/LNG for Jul vs Aug 2026
 
 - id: iv-003
@@ -67,6 +69,7 @@
         SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total FROM g WHERE org_id = 13 AND report_date >= '2026-08-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x
       JOIN gas_distribution_sector s ON s.id = x.sector_id GROUP BY 1, 2 ORDER BY 1, 2
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate; the sector breakdown answers 'which sector', so status is supported
 
 - id: iv-004
@@ -93,6 +96,7 @@
         SELECT report_date::date AS d, org_id, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND gas_cat = 'LNG' AND report_date >= '2026-07-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x
       GROUP BY org_id, 1 ORDER BY org_id, 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate; per terminal per month
 
 - id: iv-005
@@ -113,9 +117,10 @@
     - oil_sale
     reference_sql: |-
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
-      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN sale END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN sale END) AS b FROM s WHERE org_id = 23 AND oil_product_id = 19)
+      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN sale END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN sale END) AS b FROM s WHERE org_id = 23 AND oil_product_id IN (12, 19))
       SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: iv-006
   question: Which gas fields contributed most to the drop in national gas production from July to August 2026?
@@ -136,9 +141,10 @@
         AVG(CASE WHEN d >= '2026-08-01' THEN day_total END) AS aug FROM (
         SELECT report_date::date AS d, gas_field_id, SUM(production) AS day_total FROM p
         WHERE production_type = 'gas' AND gas_field_id IS NOT NULL AND report_date >= '2026-07-01' AND report_date < '2026-09-01' GROUP BY 1, 2) x GROUP BY 1)
-      SELECT gf.field_name, f.jul, f.aug, f.aug - f.jul AS change FROM f JOIN gas_field gf ON gf.id = f.gas_field_id
+      SELECT gf.field_name, f.aug - f.jul AS change FROM f JOIN gas_field gf ON gf.id = f.gas_field_id
       ORDER BY change ASC LIMIT 5
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
     must_not_mention:
     - caused by a pipeline leak
     - due to maintenance
@@ -162,6 +168,7 @@
       WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
       SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s WHERE oil_product_id = 17 AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
 
 - id: iv-008
   question: fertilizar sector e gas supply keno eto kom? ager 3 mash dekhe bolo
@@ -186,6 +193,7 @@
         SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total FROM g WHERE sector_id IN (1, 2) AND report_date >= '2026-07-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x
       GROUP BY sector_id, 1 ORDER BY sector_id, 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate; fertilizer vs power per month for context
 
 - id: iv-009
@@ -208,6 +216,7 @@
         SELECT report_date::date AS d, SUM(inflow) AS i, SUM(outflow) AS o FROM t WHERE org_id = 12 AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1) x
       GROUP BY 1 ORDER BY 1
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: rate
 
 - id: iv-010
@@ -241,4 +250,5 @@
       UNION ALL
       SELECT 'sales 2026-09', SUM(sale) FROM s WHERE org_id = 25 AND to_char(report_date, 'YYYY-MM') = '2026-09'
     tolerance_pct: 1.0
+    tolerance_abs: 0.1
   notes: level for stock; quantity for sales
