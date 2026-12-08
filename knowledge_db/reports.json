@@ -1,0 +1,298 @@
+{
+  "about": "The reports organizations send to EMRD: how often each is due, what it holds, and where it is kept in the database. Built from docs/sampleDb/EMRD Data Pipeline Template.xlsx (sheet 'Instructions', 'Report guide') and checked against the database on 2026-12-03. 'checks' are the records the assistant counts to tell who did not submit a report; 'submitters' are the organizations due to send a check, confirmed by the owner on 2026-12-07; a report without checks cannot be checked (no table, or no date to count). Units are as printed on the template; where the database documents another unit, schema.json is right (see template_issues).",
+  "source": "docs/sampleDb/EMRD Data Pipeline Template.xlsx",
+  "file_naming": {
+    "daily": "ORG_YYYY-MM-DD.xlsx (e.g. BAPEX_2026-10-20.xlsx)",
+    "monthly": "ORG_YYYY-MM.xlsx (e.g. BCMCL_2026-06.xlsx)",
+    "yearly": "ORG_YYYY-YYYY.xlsx",
+    "fiscal_year": "ORG_YYYY-YYYY.xlsx"
+  },
+  "rules": [
+    "Daily dates are typed dd/mm/yyyy; a monthly report gives the 1st day of its month.",
+    "A fiscal or report year is typed as in the example (2023-2024 or 2022-23).",
+    "Organization, depot, basin and source names are typed, using the spelling of the example.",
+    "Numbers only in value cells; 0 when nothing was produced, sold or received.",
+    "The unit printed on the sheet is used; nothing is converted."
+  ],
+  "reports": [
+    {
+      "id": "daily_gas_condensate_production",
+      "number": 1,
+      "title": "Daily Gas & Condensate Production",
+      "sheets": [1, 2],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization Name"],
+      "fields": [
+        {"name": "Gas: Field Name, Well Name, Production", "unit": "MMCFD"},
+        {"name": "Condensate: Field Name, Production", "unit": "BBL"}
+      ],
+      "table": "gas_production",
+      "checks": [
+        {"id": "gas_production", "title_en": "daily gas production", "title_bn": "দৈনিক গ্যাস উৎপাদন", "table": "gas_production", "date_column": "report_date", "organization_column": "org_id", "filter": {"column": "production_type", "value": "gas"}, "submitters": ["BAPEX", "BGFCL", "CHEVRON", "MLNG", "SGFL", "SLNG", "TULLOW"]},
+        {"id": "condensate_production", "title_en": "daily condensate production", "title_bn": "দৈনিক কনডেনসেট উৎপাদন", "table": "gas_production", "date_column": "report_date", "organization_column": "org_id", "filter": {"column": "production_type", "value": "condensate"}, "submitters": ["BAPEX", "BGFCL", "CHEVRON", "SGFL", "TULLOW"]}
+      ]
+    },
+    {
+      "id": "daily_gas_transmission",
+      "number": 2,
+      "title": "Daily Gas Transmission",
+      "sheets": [3, 4],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization Name"],
+      "fields": [{"name": "Inflow, Outflow", "unit": "MMCFD"}],
+      "table": "gas_transmission",
+      "checks": [
+        {"id": "gas_transmission", "title_en": "daily gas transmission", "title_bn": "দৈনিক গ্যাস সঞ্চালন", "table": "gas_transmission", "date_column": "report_date", "organization_column": "org_id", "submitters": ["GTCL", "JGTDSL", "SGCL", "TGTDCL"]}
+      ]
+    },
+    {
+      "id": "gas_reserve",
+      "number": 3,
+      "title": "Gas Reserve",
+      "sheets": [5, 6],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization Name"],
+      "fields": [
+        {"name": "Gas Field, No Of Wells, No Of Active Wells", "unit": "count"},
+        {"name": "2P Reserve", "unit": "BCF"},
+        {"name": "Remaining Reserve (printed as a second '2p Reserve')", "unit": "BCF"}
+      ],
+      "table": "gas_reserve",
+      "checks": [],
+      "notes": ["The template calls it daily; the database holds one snapshot (2024-07-13), so it is not checked as a daily report."]
+    },
+    {
+      "id": "monthly_cng",
+      "number": 4,
+      "title": "Monthly CNG",
+      "sheets": [7, 8],
+      "in_template": true,
+      "due": "monthly",
+      "header": ["Report Month"],
+      "fields": [{"name": "No of CNG Refuelling Station, No of CNG Vehicle", "unit": "count"}],
+      "table": "gas_cng_monthy_activities",
+      "checks": [
+        {"id": "monthly_cng", "title_en": "monthly CNG report", "title_bn": "মাসিক সিএনজি রিপোর্ট", "table": "gas_cng_monthy_activities", "date_column": "report_date", "organization_column": null, "reporter": ""}
+      ],
+      "notes": ["The report names no organization, so only whether it arrived is checked."]
+    },
+    {
+      "id": "gas_condensate_handling",
+      "number": 5,
+      "title": "Gas Condensate Handling",
+      "sheets": [9, 10],
+      "in_template": true,
+      "due": "monthly",
+      "header": ["Report Month"],
+      "fields": [{"name": "Condensate Received, Condensate Supplied", "unit": "Million Ton (as printed; the database holds Litre)"}],
+      "table": "gas_condensate_handling",
+      "checks": [
+        {"id": "gas_condensate_handling", "title_en": "monthly condensate handling report", "title_bn": "মাসিক কনডেনসেট হ্যান্ডলিং রিপোর্ট", "table": "gas_condensate_handling", "date_column": "report_date", "organization_column": null, "reporter": ""}
+      ],
+      "notes": ["The report names no organization, so only whether it arrived is checked."]
+    },
+    {
+      "id": "sgfl_daily_production",
+      "number": 6,
+      "title": "SGFL Daily Production",
+      "sheets": [11, 12],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization Name (SGFL)"],
+      "fields": [{"name": "MS, Kerosine, Diesel, Octane, LPG, Petrol", "unit": "not printed (the database holds Litre)"}],
+      "table": "sgfl_daily_production",
+      "checks": [
+        {"id": "sgfl_daily_production", "title_en": "SGFL daily production report", "title_bn": "SGFL দৈনিক উৎপাদন রিপোর্ট", "table": "sgfl_daily_production", "date_column": "report_date", "organization_column": null, "reporter": "SGFL", "submitters": ["SGFL"]}
+      ]
+    },
+    {
+      "id": "petroleum_product_import",
+      "number": 7,
+      "title": "Petroleum Product Import",
+      "sheets": [13, 14],
+      "in_template": true,
+      "due": "fiscal_year",
+      "header": ["Fiscal Year"],
+      "fields": [{"name": "Petroleum Product Type, Quantity By BPC, Quantity By Private", "unit": "Metric Ton"}],
+      "table": null,
+      "checks": [],
+      "notes": ["No documented table holds this report."]
+    },
+    {
+      "id": "petroleum_import_by_erl",
+      "number": 8,
+      "title": "Petroleum Import by ERL",
+      "sheets": [15, 16],
+      "in_template": true,
+      "due": "fiscal_year",
+      "header": ["Fiscal Year"],
+      "fields": [
+        {"name": "Received: Marine Fuel, Octane, Petrol, Diesel, Kerosene, Furnace Oil, CRUDE (Murban), CRUDE (Arab Light), CRUDE (Bituminous), NGC", "unit": "Metric Ton"},
+        {"name": "Process: LPG, NAPHTHA, MTT, JET A-1, JBO, Octane, Petrol, Diesel, Kerosene, Furnace Oil, SBP, LDO (RF), Farnesh Oil (RF), RCO (ABP), RCO (VB), Semi-Naptha, Semi-Petrol, Gas+Loss", "unit": "Metric Ton"}
+      ],
+      "table": "oil_import_by_erl",
+      "checks": []
+    },
+    {
+      "id": "petroleum_product_sale",
+      "number": 9,
+      "title": "Petroleum Product Sale",
+      "sheets": [17, 18],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization", "Depot"],
+      "fields": [{"name": "Sale Quantity of LPG, SBPS, Marine Fuel, MTT, JET A-1, JBO, LDO, BITUMEN, Octane, Petrol, Diesel, Kerosene, Furnace Oil", "unit": "Metric Ton"}],
+      "table": "oil_sale",
+      "checks": [
+        {"id": "oil_sale", "title_en": "daily petroleum sales", "title_bn": "দৈনিক জ্বালানি তেল বিক্রি", "table": "oil_sale", "date_column": "report_date", "organization_column": "org_id", "submitters": ["JOPLC", "MPPLC", "POPLC", "SAOCL"]}
+      ]
+    },
+    {
+      "id": "petroleum_product_price",
+      "number": 10,
+      "title": "Petroleum Product Price",
+      "sheets": [19, 20],
+      "in_template": true,
+      "due": "fiscal_year",
+      "header": ["Fiscal Year"],
+      "fields": [{"name": "Product Name, Type, M Ton, BBL, Per Litre, Taka", "unit": "as named"}],
+      "table": "oil_price",
+      "checks": [],
+      "notes": ["The database keeps USD where the template asks for Per Litre; every FY 2023-24 value is 0."]
+    },
+    {
+      "id": "petroleum_product_stock",
+      "number": 11,
+      "title": "Petroleum Product Stock",
+      "sheets": [21, 22],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization", "Depot"],
+      "fields": [{"name": "Opening Stock, Closing Stock of each product", "unit": "Metric Ton"}],
+      "table": "oil_stock",
+      "checks": [
+        {"id": "oil_stock", "title_en": "daily petroleum stock", "title_bn": "দৈনিক জ্বালানি তেলের মজুত", "table": "oil_stock", "date_column": "report_date", "organization_column": "org_id", "submitters": ["ELBPLC", "ERPLC", "JOPLC", "LPGL", "MPPLC", "POPLC", "SAOCL"]}
+      ]
+    },
+    {
+      "id": "daily_coal_production",
+      "number": 12,
+      "title": "Daily Coal Production",
+      "sheets": [23, 24],
+      "in_template": true,
+      "due": "daily",
+      "header": ["Report Date", "Organization"],
+      "fields": [{"name": "Quantity", "unit": "Metric Ton"}],
+      "table": "coal_daily_production",
+      "checks": [
+        {"id": "coal_daily_production", "title_en": "daily coal production", "title_bn": "দৈনিক কয়লা উৎপাদন", "table": "coal_daily_production", "date_column": "report_date", "organization_column": "org_id", "submitters": ["BCMCL"]}
+      ]
+    },
+    {
+      "id": "monthly_coal_production",
+      "number": 13,
+      "title": "Monthly Coal Production",
+      "sheets": [25, 26],
+      "in_template": true,
+      "due": "monthly",
+      "header": ["Report Month", "Organization"],
+      "fields": [{"name": "Quantity", "unit": "Metric Ton"}],
+      "table": "coal_monthly_production",
+      "checks": [
+        {"id": "coal_monthly_production", "title_en": "monthly coal production", "title_bn": "মাসিক কয়লা উৎপাদন", "table": "coal_monthly_production", "date_column": "report_date", "organization_column": "org_id", "submitters": ["BCMCL"]}
+      ]
+    },
+    {
+      "id": "coal_reserve",
+      "number": 14,
+      "title": "Coal Reserve",
+      "sheets": [27, 28],
+      "in_template": true,
+      "due": "yearly",
+      "header": ["Report Year", "Basin"],
+      "fields": [{"name": "Proved, Indicated, Inferred", "unit": "M.T"}],
+      "table": null,
+      "checks": [],
+      "notes": ["No documented table holds this report. Example basin: PHULBARI."]
+    },
+    {
+      "id": "biomass_supply",
+      "number": 15,
+      "title": "Biomass Supply",
+      "sheets": [29, 30],
+      "in_template": true,
+      "due": "yearly",
+      "header": ["Report Year", "Source"],
+      "fields": [{"name": "Quantity", "unit": "Peta Joules"}],
+      "table": null,
+      "checks": [],
+      "notes": ["No documented table holds this report. Example source: Agriculture Residues."]
+    },
+    {
+      "id": "lpg_scenario",
+      "number": 16,
+      "title": "LPG Scenario",
+      "sheets": [31, 32],
+      "in_template": true,
+      "due": "fiscal_year",
+      "header": ["Fiscal Year"],
+      "fields": [{"name": "Public Sector Production, Private Sector Production", "unit": "not printed"}],
+      "table": "lpg_scenario",
+      "checks": []
+    },
+    {
+      "id": "daily_gas_distribution",
+      "title": "Daily Gas Distribution",
+      "in_template": false,
+      "due": "daily",
+      "table": "gas_distribution",
+      "checks": [
+        {"id": "gas_distribution", "title_en": "daily gas distribution", "title_bn": "দৈনিক গ্যাস বিতরণ", "table": "gas_distribution", "date_column": "report_date", "organization_column": "org_id", "submitters": ["BGDCL", "JGTDSL", "KGDCL", "PGCL", "SGCL", "TGTDCL"]}
+      ]
+    },
+    {
+      "id": "monthly_gas_distribution",
+      "title": "Monthly Gas Distribution",
+      "in_template": false,
+      "due": "monthly",
+      "table": "monthly_gas_distribution",
+      "checks": [
+        {"id": "monthly_gas_distribution", "title_en": "monthly gas distribution", "title_bn": "মাসিক গ্যাস বিতরণ", "table": "monthly_gas_distribution", "date_column": "report_date", "organization_column": "org_id", "submitters": ["BGDCL", "JGTDSL", "KGDCL", "PGCL", "SGCL"]}
+      ]
+    },
+    {
+      "id": "yearly_gas_distribution",
+      "title": "Yearly Gas Distribution",
+      "in_template": false,
+      "due": "fiscal_year",
+      "table": "yearly_gas_distribution",
+      "checks": []
+    },
+    {
+      "id": "sgfl_plant_stock",
+      "title": "SGFL Plant Oil Stock",
+      "in_template": false,
+      "due": "daily",
+      "table": "oil_sgfl_stock",
+      "checks": [
+        {"id": "sgfl_plant_stock", "title_en": "SGFL plant oil stock", "title_bn": "SGFL প্ল্যান্টের তেল মজুত", "table": "oil_sgfl_stock", "date_column": "report_date", "organization_column": "org_id", "submitters": ["SGFL"]}
+      ]
+    }
+  ],
+  "template_issues": [
+    {"sheets": [9, 10], "issue": "Condensate Received and Supplied are labelled 'Million Ton'.", "evidence": "The database holds about 6,000,000 a month, which cannot be million tons; schema.json documents Litre."},
+    {"sheets": [5], "issue": "'2p Reserve (BCF)' is printed twice.", "evidence": "The database keeps the second value as remaining_reserve."},
+    {"sheets": [17, 18, 21, 22], "issue": "The sale and stock sheets carry each other's titles: sheet 17 is headed 'Petroleum Product Stock Report', the stock sheets end in 'Total Sale (Metric Ton)' and head their table 'Petroleum Product Sale'.", "evidence": "The forms themselves."},
+    {"sheets": [15], "issue": "'Total Production (BBL)' while every quantity is in Metric Ton; sheet 16 says Metric Ton.", "evidence": "The sheet itself."},
+    {"sheets": [9, 10, 11, 31, 32], "issue": "Section headings copied from other reports: 'Gas Reserve' on the condensate and SGFL sheets, 'Biomass Supply' on the LPG sheets.", "evidence": "The sheets themselves."},
+    {"sheets": [11, 12], "issue": "No unit is printed for the SGFL products.", "evidence": "schema.json documents Litre (not checked against the source)."},
+    {"sheets": [19, 20], "issue": "The template asks for 'Per Litre' where the database keeps USD.", "evidence": "oil_price columns m_ton, bbls, usd, taka; all FY 2023-24 values are 0."},
+    {"sheets": [4], "issue": "The transmission example is from BAPEX.", "evidence": "Transmission is reported by GTCL, JGTDSL, SGCL and TGTDCL in the database."},
+    {"sheets": [2], "issue": "The production example puts Narsingdi under BAPEX.", "evidence": "The database records Narshingdi under BGFCL."},
+    {"sheets": [], "issue": "The named range FieldList points to #REF!.", "evidence": "A field drop-down built on it does not work."},
+    {"sheets": [5, 6], "issue": "Gas Reserve is called a daily report.", "evidence": "The database holds one snapshot (2024-07-13)."}
+  ]
+}
