@@ -1,0 +1,276 @@
+"""The tool-calling agent: one LangGraph loop, LLM ⇄ tools, then code validation (spec §4).
+
+Only `turns` (the conversation history) persists between questions, in a SQLite checkpointer
+keyed by conversation_id; every other state field is reset by each question's input.
+"""
+
+import json
+import logging
+import re
+import sqlite3
+import time
+from datetime import date
+from typing import Any, Callable, TypedDict
+
+import sqlalchemy
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, ValidationError
+
+from app.agent.models import Budget, Evidence, FinalAnswer, Table
+from app.agent.prompt import MAX_HISTORY, Turn, build_system_prompt, build_user_turn
+from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
+from app.agent.validator import strip_unverified, unverified_numbers, validate_answer
+from app.core.config import Settings
+from app.knowledge.entity_resolver import entity_hints
+from app.knowledge.structured_kb import KnowledgeBase
+from app.rag.store import DocumentStore
+
+log = logging.getLogger("quitecore.assistant")
+
+NUDGE = "Finish now by calling submit_answer (or ask_clarification). Do not reply with plain text."
+FORCED = "The limits are reached. Call submit_answer now with what the evidence supports."
+_BN = re.compile(r"[ঀ-৿]")
+FALLBACK_ROWS = 50
+
+
+class AssistantReply(BaseModel):
+    answer: FinalAnswer
+    evidence: dict[str, Evidence]
+    usage: dict[str, int]
+    latency_ms: int
+    llm_calls: int
+
+
+class _State(TypedDict, total=False):
+    turns: list[dict]
+    question: str
+    messages: list[BaseMessage]
+    answer: dict | None
+    repair_used: bool
+    nudged: bool
+    forced: bool
+    stop_reason: str | None
+
+
+def _answer_language(question: str, kb: KnowledgeBase) -> str:
+    if _BN.search(question):
+        return "bn"
+    terms = {t.casefold() for t in kb.banglish.get("terms", {})}
+    words = set(re.findall(r"[a-z]+", question.casefold()))
+    return "bn" if words & terms else "en"
+
+
+class Assistant:
+    def __init__(self, *, model: BaseChatModel, kb: KnowledgeBase, engine: sqlalchemy.Engine,
+                 store: DocumentStore | None, settings: Settings, checkpointer: BaseCheckpointSaver) -> None:
+        self.model, self.kb, self.engine, self.store = model, kb, engine, store
+        self.settings, self.checkpointer = settings, checkpointer
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> "Assistant":
+        from langgraph.checkpoint.sqlite import SqliteSaver
+
+        from app.knowledge.structured_kb import load_knowledge_base
+        from app.llm.factory import make_chat_model
+        from app.rag.embeddings import FastEmbedEmbedder
+        from app.sql.executor import make_readonly_engine
+
+        if not settings.sql_database_uri:
+            raise ValueError("SQL_DATABASE_URI is not set")
+        settings.app_state_path.parent.mkdir(parents=True, exist_ok=True)
+        saver = SqliteSaver(sqlite3.connect(str(settings.app_state_path), check_same_thread=False))
+        store = DocumentStore(settings.chroma_persist_dir, settings.vector_collection_name,
+                              FastEmbedEmbedder(settings.embedding_model))
+        return cls(model=make_chat_model(settings, "fast"), kb=load_knowledge_base(),
+                   engine=make_readonly_engine(settings.sql_database_uri), store=store,
+                   settings=settings, checkpointer=saver)
+
+    # ---------------------------------------------------------------------------------------------
+
+    def ask(self, conversation_id: str, message: str, *, as_of: date | None = None,
+            on_event: Callable[[str, dict], None] | None = None) -> AssistantReply:
+        started = time.monotonic()
+        as_of = as_of or date.today()
+        s = self.settings
+        emit = on_event or (lambda kind, data: None)
+        ctx = ToolContext(
+            kb=self.kb, engine=self.engine, store=self.store, settings=s, as_of=as_of, on_event=emit,
+            budget=Budget(max_turns=s.agent_max_turns, max_sql=s.agent_max_sql,
+                          deadline=started + s.agent_timeout_sec, max_input_tokens=s.agent_max_input_tokens),
+        )
+        usage = {"input_tokens": 0, "output_tokens": 0}
+        language = _answer_language(message, self.kb)
+        emit("progress", {"message": "প্রশ্নটি বিশ্লেষণ করা হচ্ছে" if language == "bn" else "Analysing the question"})
+
+        graph = self._build_graph(ctx, usage, as_of, language)
+        out = graph.invoke(
+            {"question": message, "messages": [], "answer": None, "repair_used": False, "nudged": False,
+             "forced": False, "stop_reason": None},
+            config={"configurable": {"thread_id": conversation_id}, "recursion_limit": 100},
+        )
+        answer = FinalAnswer.model_validate(out["answer"])
+        reply = AssistantReply(answer=answer, evidence=ctx.evidence, usage=usage,
+                               latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns)
+        emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms})
+        log.info("ask %s", json.dumps({
+            "conversation_id": conversation_id, "query": message, "status": answer.status, "route": answer.route,
+            "tools": [m.get("name") for m in self._tool_log(out)], "sql": [e.content.get("sql") for e in ctx.evidence.values()
+                                                                          if e.source_type == "sql"],
+            "rows": {k: r.row_count for k, r in ctx.results.items()}, "llm_calls": ctx.budget.turns,
+            "tokens": usage, "latency_ms": reply.latency_ms,
+        }, ensure_ascii=False))
+        return reply
+
+    @staticmethod
+    def _tool_log(out: dict) -> list[dict]:
+        return [tc for m in out.get("messages", []) if isinstance(m, AIMessage) for tc in m.tool_calls]
+
+    # ---------------------------------------------------------------------------------------------
+
+    def _build_graph(self, ctx: ToolContext, usage: dict[str, int], as_of: date, language: str):
+        tools = build_tools(ctx)
+        by_name = {t.name: t for t in tools}
+        submit_only = [by_name["submit_answer"]]
+        kb = self.kb
+
+        def prepare(state: _State) -> dict:
+            turns = [Turn.model_validate(t) for t in state.get("turns", [])]
+            user = build_user_turn(state["question"], entity_hints(state["question"], kb), turns)
+            return {"messages": [SystemMessage(build_system_prompt(kb, as_of)), HumanMessage(user)]}
+
+        def agent(state: _State) -> dict:
+            forced = state.get("forced", False)
+            stop = state.get("stop_reason")
+            if not forced:
+                stop = ctx.budget.exhausted(time.monotonic())
+                forced = stop is not None
+            messages = list(state["messages"])
+            if forced and not state.get("forced", False):
+                messages.append(HumanMessage(FORCED))
+            reply = self.model.bind_tools(submit_only if forced else tools).invoke(messages)
+            ctx.budget.turns += 1
+            meta = getattr(reply, "usage_metadata", None) or {}
+            ctx.budget.input_tokens += int(meta.get("input_tokens", 0))
+            usage["input_tokens"] += int(meta.get("input_tokens", 0))
+            usage["output_tokens"] += int(meta.get("output_tokens", 0))
+            return {"messages": [*messages, reply], "forced": forced, "stop_reason": stop}
+
+        def after_agent(state: _State) -> str:
+            last = state["messages"][-1]
+            calls = getattr(last, "tool_calls", []) or []
+            names = {c["name"] for c in calls}
+            if "submit_answer" in names:
+                return "validate"
+            if "ask_clarification" in names:
+                return "clarify"
+            if state.get("forced"):
+                return "fallback"
+            if calls:
+                return "tools"
+            return "nudge" if not state.get("nudged") else "force"
+
+        def run_tools(state: _State) -> dict:
+            last: AIMessage = state["messages"][-1]
+            msgs = list(state["messages"])
+            for call in last.tool_calls:
+                tool = by_name.get(call["name"])
+                try:
+                    content = tool.invoke(call["args"]) if tool else json.dumps({"error": f"unknown tool {call['name']}"})
+                except Exception as err:  # bad arguments etc.: report to the model, keep going
+                    content = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
+                msgs.append(ToolMessage(content=str(content), tool_call_id=call["id"], name=call["name"]))
+            return {"messages": msgs}
+
+        def nudge(state: _State) -> dict:
+            return {"messages": [*state["messages"], HumanMessage(NUDGE)], "nudged": True}
+
+        def force(state: _State) -> dict:
+            return {"forced": True, "stop_reason": "the model did not finish with a tool call"}
+
+        def _reply_to_calls(msgs: list, last: AIMessage, submit_text: str) -> list:
+            for call in last.tool_calls:
+                text = submit_text if call["name"] == "submit_answer" else "ignored: submit_answer ends the turn"
+                msgs.append(ToolMessage(content=text, tool_call_id=call["id"], name=call["name"]))
+            return msgs
+
+        def validate(state: _State) -> dict:
+            last: AIMessage = state["messages"][-1]
+            call = next(c for c in last.tool_calls if c["name"] == "submit_answer")
+            try:
+                answer = FinalAnswer.model_validate(call["args"].get("answer", call["args"]))
+            except ValidationError as err:
+                answer, findings = None, [f"the answer does not match the schema: {str(err)[:800]}"]
+            else:
+                findings = validate_answer(answer, ctx.evidence, ctx.results, kb, state["question"])
+            if not findings:
+                return {"answer": answer.model_dump()}
+            if not state.get("repair_used") and not state.get("forced"):
+                text = "Not accepted. Fix these problems and call submit_answer again:\n- " + "\n- ".join(findings)
+                return {"messages": _reply_to_calls(list(state["messages"]), last, text), "repair_used": True}
+            if answer is None:
+                return {"answer": None, "stop_reason": "the answer could not be validated"}
+            bad = unverified_numbers(answer, ctx.evidence, ctx.results, state["question"])
+            cleaned = strip_unverified(answer, bad)
+            cleaned = cleaned.model_copy(update={
+                "entities": [e for e in cleaned.entities if kb.has_entity(e.type, e.id)],
+                "blocks": [b for b in cleaned.blocks if getattr(b, "evidence_ref", None) in (None, *ctx.evidence)],
+                "evidence_refs": [e for e in cleaned.evidence_refs if e in ctx.evidence],
+            })
+            return {"answer": cleaned.model_dump()}
+
+        def after_validate(state: _State) -> str:
+            if state.get("answer") is not None:
+                return "finalize"
+            return "fallback" if state.get("stop_reason") else "agent"
+
+        def clarify(state: _State) -> dict:
+            call = next(c for c in state["messages"][-1].tool_calls if c["name"] == "ask_clarification")
+            options = call["args"].get("options") or []
+            text = call["args"].get("question", "")
+            if options:
+                text += "\n" + "\n".join(f"- {o}" for o in options)
+            ans = FinalAnswer(route="clarification", execution_mode=None, status="ambiguous", language=language,
+                              answer_text=text)
+            return {"answer": ans.model_dump()}
+
+        def fallback(state: _State) -> dict:
+            reason = state.get("stop_reason") or "the limits were reached"
+            text = (f"নির্ধারিত সীমার মধ্যে উত্তর সম্পূর্ণ করা যায়নি ({reason})। যা পাওয়া গেছে তা নিচে দেখানো হলো।"
+                    if language == "bn" else f"I could not finish within the limits ({reason}). What was found is shown below.")
+            blocks, refs = [], []
+            for qid, res in ctx.results.items():
+                if ctx.evidence[qid].execution_status == "success":
+                    rows = [[c if isinstance(c, (int, float, str)) or c is None else str(c) for c in r] for r in res.rows[:FALLBACK_ROWS]]
+                    blocks.append(Table(type="table", columns=res.columns, rows=rows, evidence_ref=qid))
+                    refs.append(qid)
+            ans = FinalAnswer(route="sql_analytics" if refs else "rag", execution_mode=None, status="partial",
+                              language=language, answer_text=text, blocks=blocks, evidence_refs=refs,
+                              limitations=[f"Stopped early: {reason}."])
+            return {"answer": ans.model_dump()}
+
+        def finalize(state: _State) -> dict:
+            ans = FinalAnswer.model_validate(state["answer"])
+            period = next((b.period for b in ans.blocks if getattr(b, "period", None)), None)
+            turn = Turn(user=state["question"], answer_text=ans.answer_text, entities=ans.entities, period=period)
+            turns = [*state.get("turns", []), turn.model_dump()][-MAX_HISTORY:]
+            return {"turns": turns}
+
+        g = StateGraph(_State)
+        for name, fn in [("prepare", prepare), ("agent", agent), ("tools", run_tools), ("nudge", nudge),
+                         ("force", force), ("validate", validate), ("clarify", clarify), ("fallback", fallback),
+                         ("finalize", finalize)]:
+            g.add_node(name, fn)
+        g.add_edge(START, "prepare")
+        g.add_edge("prepare", "agent")
+        g.add_conditional_edges("agent", after_agent, ["validate", "clarify", "fallback", "tools", "nudge", "force"])
+        g.add_edge("tools", "agent")
+        g.add_edge("nudge", "agent")
+        g.add_edge("force", "agent")
+        g.add_conditional_edges("validate", after_validate, ["finalize", "fallback", "agent"])
+        g.add_edge("clarify", "finalize")
+        g.add_edge("fallback", "finalize")
+        g.add_edge("finalize", END)
+        return g.compile(checkpointer=self.checkpointer)
