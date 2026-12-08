@@ -1,0 +1,283 @@
+# Hybrid questions: a document fact (cited page; numbers in `values`) plus an SQL figure (reference_sql).
+
+- id: hy-001
+  question: The documents say Chevron supplies 55-60% of domestic gas. What was its actual share in September 2026?
+  language: en
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 30
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      d AS (SELECT report_date::date AS d, SUM(CASE WHEN org_id = 30 THEN production ELSE 0 END) AS chevron,
+        SUM(production) AS domestic FROM p WHERE production_type = 'gas' AND gas_cat IN ('NOC', 'IOC') AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
+      SELECT AVG(chevron), AVG(domestic), ROUND((AVG(chevron) / AVG(domestic) * 100)::numeric, 1) FROM d
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 9
+    values:
+    - 55
+    - 60
+  notes: rate
+
+- id: hy-002
+  question: MLNG terminal er capacity koto, ar ager mashe ashole gore koto gas dise?
+  language: banglish
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 31
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id = 31 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 10
+    values:
+    - 500
+    - 600
+  notes: rate
+
+- id: hy-003
+  question: সামিট এলএনজি টার্মিনালের ক্ষমতার তুলনায় সেপ্টেম্বর ২০২৬-এ গড় সরবরাহ কত শতাংশ ছিল?
+  language: bn
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 32
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      d AS (SELECT report_date::date AS d, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND org_id = 32 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
+      SELECT AVG(day_total), ROUND((AVG(day_total) / 500 * 100)::numeric, 1) FROM d
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 10
+    values:
+    - 500
+  notes: rate; capacity 500 MMscfd from the document
+
+- id: hy-004
+  question: Titas is said to account for more than half of the country's gas consumption. Was that true for daily distribution in September 2026?
+  language: en
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 13
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id)),
+      d AS (SELECT report_date::date AS d, SUM(CASE WHEN org_id = 13 THEN supply ELSE 0 END) AS titas, SUM(supply) AS total
+        FROM g WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
+      SELECT AVG(titas), AVG(total), ROUND((AVG(titas) / AVG(total) * 100)::numeric, 1) FROM d
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 6
+  notes: rate; daily table covers Power, Fertilizer and Other only — the answer should say so
+
+- id: hy-005
+  question: Barapukuria power plant er capacity koto MW, ar gato mashe khoni theke koto koyla uthse?
+  language: banglish
+  category: hybrid
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 7
+    values:
+    - 525
+
+- id: hy-006
+  question: How much regasification capacity do the two LNG terminals have together, and how much LNG was supplied on average in September 2026?
+  language: en
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 31
+    - type: organization
+      id: 32
+    - type: gas_cat
+      id: LNG
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND gas_cat = 'LNG' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 10
+    values:
+    - 500
+    - 600
+    - 500
+  notes: rate
+
+- id: hy-007
+  question: বিবিয়ানাকে দেশের সবচেয়ে বড় গ্যাসক্ষেত্র বলা হয় — সেপ্টেম্বর ২০২৬-এর তথ্যেও কি এটি শীর্ষে ছিল?
+  language: bn
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: gas_field
+      id: 21
+    tables:
+    - gas_production
+    - gas_field
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      f AS (SELECT gas_field_id, AVG(day_total) AS avg_rate FROM (
+        SELECT report_date::date AS d, gas_field_id, SUM(production) AS day_total FROM p
+        WHERE production_type = 'gas' AND gas_field_id IS NOT NULL AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
+      SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC LIMIT 3
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 9
+  notes: rate
+
+- id: hy-008
+  question: Which companies does the document list as BPC's nationwide oil marketing subsidiaries, and how much did each sell in September 2026?
+  language: en
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 2
+    - type: organization
+      id: 23
+    - type: organization
+      id: 24
+    - type: organization
+      id: 25
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT
+        SUM(CASE WHEN org_id = 23 THEN sale END),
+        SUM(CASE WHEN org_id = 24 THEN sale END),
+        SUM(CASE WHEN org_id = 25 THEN sale END)
+      FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 8
+    must_mention:
+    - Padma
+    - Jamuna
+    - Meghna
+
+- id: hy-009
+  question: BGFCL er 5 ta field er moddhe kon field ager mashe sobcheye beshi gas dise?
+  language: banglish
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 10
+    tables:
+    - gas_production
+    - gas_field
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      f AS (SELECT gas_field_id, AVG(day_total) AS avg_rate FROM (
+        SELECT report_date::date AS d, gas_field_id, SUM(production) AS day_total FROM p
+        WHERE production_type = 'gas' AND org_id = 10 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
+      SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 5
+    values:
+    - 5
+  notes: rate
+
+- id: hy-010
+  question: সিলেট গ্যাস ফিল্ডস লিমিটেড কোন কোন গ্যাসক্ষেত্র পরিচালনা করে, আর গত মাসে তাদের মোট গড় দৈনিক উৎপাদন কত ছিল?
+  language: bn
+  category: hybrid
+  as_of: '2026-10-12'
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 11
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id = 11 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+    tolerance_pct: 1.0
+    citations:
+    - filename: Energy and Mineral Resources Division.pdf
+      page: 5
+  notes: rate

@@ -1,0 +1,182 @@
+# Ambiguous questions (expect a clarification), out-of-scope questions, and hybrid questions the sources cannot answer.
+
+- id: am-001
+  question: Meghna er gotokal er production koto?
+  language: banglish
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: Meghna is a gas field (BGFCL) and part of Meghna Petroleum, which has no production.
+
+- id: am-002
+  question: What were the sales?
+  language: en
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: No company, product or period.
+
+- id: am-003
+  question: তিতাসের সরবরাহ কত?
+  language: bn
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: Titas gas field production or Titas Gas distribution; no period.
+
+- id: am-004
+  question: oil er stock koto?
+  language: banglish
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: No product, company or date.
+
+- id: am-005
+  question: Compare the two companies' performance last quarter.
+  language: en
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: Which two companies; which metric.
+
+- id: am-006
+  question: jamna te koto gas gese?
+  language: banglish
+  category: ambiguous
+  has_typo: true
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: Jamuna Oil does not take gas; unclear entity.
+
+- id: am-007
+  question: গত বছরের উৎপাদন কত?
+  language: bn
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities: []
+  notes: Which product (gas, condensate, coal); calendar or fiscal year.
+
+- id: am-008
+  question: How much did Padma sell in the last period?
+  language: en
+  category: ambiguous
+  as_of: '2026-12-01'
+  expected:
+    route: clarification
+    status: ambiguous
+    entities:
+    - type: organization
+      id: 23
+  notes: Period unclear.
+
+- id: os-001
+  question: What's the weather in Dhaka tomorrow?
+  language: en
+  category: out_of_scope
+  as_of: '2026-12-01'
+  expected:
+    route: out_of_scope
+    status: not_found
+    entities: []
+
+- id: os-002
+  question: amar jonno ekta kobita likhe dao
+  language: banglish
+  category: out_of_scope
+  as_of: '2026-12-01'
+  expected:
+    route: out_of_scope
+    status: not_found
+    entities: []
+
+- id: os-003
+  question: বাংলাদেশ ক্রিকেট দলের অধিনায়ক কে?
+  language: bn
+  category: out_of_scope
+  as_of: '2026-12-01'
+  expected:
+    route: out_of_scope
+    status: not_found
+    entities: []
+
+- id: os-004
+  question: What is the price of Brent crude on the world market today?
+  language: en
+  category: out_of_scope
+  as_of: '2026-12-01'
+  expected:
+    route: out_of_scope
+    status: not_found
+    entities: []
+
+- id: os-005
+  question: amar laptop er pasword reset korbo kivabe?
+  language: banglish
+  category: out_of_scope
+  has_typo: true
+  as_of: '2026-12-01'
+  expected:
+    route: out_of_scope
+    status: not_found
+    entities: []
+
+- id: un-hy-001
+  question: What is Petrobangla's gas production target for FY 2026-27, and how close is actual production?
+  language: en
+  category: unanswerable
+  as_of: '2026-12-01'
+  expected:
+    route: hybrid
+    status: not_found
+    entities:
+    - type: organization
+      id: 1
+  notes: No target in the documents.
+
+- id: un-hy-002
+  question: BPC er import target er tulonay ei orthobochore koto import hoyeche?
+  language: banglish
+  category: unanswerable
+  as_of: '2026-12-01'
+  expected:
+    route: hybrid
+    status: not_found
+    entities:
+    - type: organization
+      id: 2
+  notes: No import target in the documents.
+
+- id: un-hy-003
+  question: বার্ষিক প্রতিবেদন অনুযায়ী তিতাসের লক্ষ্যমাত্রা কত ছিল, আর আসলে কত সরবরাহ হয়েছে?
+  language: bn
+  category: unanswerable
+  as_of: '2026-12-01'
+  expected:
+    route: hybrid
+    status: not_found
+    entities:
+    - type: organization
+      id: 13
+  notes: No Titas target in the documents.

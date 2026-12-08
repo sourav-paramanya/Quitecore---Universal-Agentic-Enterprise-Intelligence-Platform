@@ -1,0 +1,244 @@
+# Investigation questions (execution_mode investigation). reference_sql captures the headline facts;
+# status is partial unless the data itself answers the question; must_not_mention lists causes the data cannot support.
+
+- id: iv-001
+  question: Why did coal production at Barapukuria fall so sharply in September 2026?
+  language: en
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(quantity_mt), COUNT(DISTINCT report_date::date)
+      FROM c WHERE org_id = 20 AND report_date >= '2026-06-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+    must_not_mention:
+    - caused by a strike
+    - due to flooding
+    - caused by an accident
+  notes: Data shows the monthly drop and the number of reporting days; it does not record a cause.
+
+- id: iv-002
+  question: August 2026 e national gas utpadon keno komlo?
+  language: banglish
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities: []
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT gas_cat, to_char(d, 'YYYY-MM') AS month, AVG(day_total) FROM (
+        SELECT report_date::date AS d, gas_cat, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND report_date >= '2026-07-01' AND report_date < '2026-09-01' GROUP BY 1, 2) x
+      GROUP BY 1, 2 ORDER BY 1, 2
+    tolerance_pct: 1.0
+  notes: rate; breakdown by NOC/IOC/LNG for Jul vs Aug 2026
+
+- id: iv-003
+  question: Which sector drove the change in Titas Gas supply between August and September 2026?
+  language: en
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: supported
+    entities:
+    - type: organization
+      id: 13
+    tables:
+    - gas_distribution
+    - gas_distribution_sector
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT s.sector, to_char(d, 'YYYY-MM') AS month, AVG(day_total) FROM (
+        SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total FROM g WHERE org_id = 13 AND report_date >= '2026-08-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x
+      JOIN gas_distribution_sector s ON s.id = x.sector_id GROUP BY 1, 2 ORDER BY 1, 2
+    tolerance_pct: 1.0
+  notes: rate; the sector breakdown answers 'which sector', so status is supported
+
+- id: iv-004
+  question: আগস্ট ২০২৬-এ এলএনজি সরবরাহ কেন কমেছিল?
+  language: bn
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities:
+    - type: gas_cat
+      id: LNG
+    - type: organization
+      id: 31
+    - type: organization
+      id: 32
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT to_char(d, 'YYYY-MM') AS month, AVG(day_total) FROM (
+        SELECT report_date::date AS d, org_id, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND gas_cat = 'LNG' AND report_date >= '2026-07-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x
+      GROUP BY org_id, 1 ORDER BY org_id, 1
+    tolerance_pct: 1.0
+  notes: rate; per terminal per month
+
+- id: iv-005
+  question: Padma oil er diesel bikri ager orthobochorer tulonay keno barlo?
+  language: banglish
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities:
+    - type: organization
+      id: 23
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
+      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN sale END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN sale END) AS b FROM s WHERE org_id = 23 AND oil_product_id = 19)
+      SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
+    tolerance_pct: 1.0
+
+- id: iv-006
+  question: Which gas fields contributed most to the drop in national gas production from July to August 2026?
+  language: en
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: supported
+    entities: []
+    tables:
+    - gas_production
+    - gas_field
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      f AS (SELECT gas_field_id, AVG(CASE WHEN d < '2026-08-01' THEN day_total END) AS jul,
+        AVG(CASE WHEN d >= '2026-08-01' THEN day_total END) AS aug FROM (
+        SELECT report_date::date AS d, gas_field_id, SUM(production) AS day_total FROM p
+        WHERE production_type = 'gas' AND gas_field_id IS NOT NULL AND report_date >= '2026-07-01' AND report_date < '2026-09-01' GROUP BY 1, 2) x GROUP BY 1)
+      SELECT gf.field_name, f.jul, f.aug, f.aug - f.jul AS change FROM f JOIN gas_field gf ON gf.id = f.gas_field_id
+      ORDER BY change ASC LIMIT 5
+    tolerance_pct: 1.0
+    must_not_mention:
+    - caused by a pipeline leak
+    - due to maintenance
+  notes: rate; field contributions answer 'which fields'; reasons are not in the data
+
+- id: iv-007
+  question: গত ছয় মাসে অকটেন বিক্রি কোন দিকে যাচ্ছে, আর কেন?
+  language: bn
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities:
+    - type: oil_product
+      id: 17
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s WHERE oil_product_id = 17 AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+
+- id: iv-008
+  question: fertilizar sector e gas supply keno eto kom? ager 3 mash dekhe bolo
+  language: banglish
+  category: investigation
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities:
+    - type: sector
+      id: 2
+    - type: sector
+      id: 1
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT to_char(d, 'YYYY-MM') AS month, AVG(day_total) FROM (
+        SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total FROM g WHERE sector_id IN (1, 2) AND report_date >= '2026-07-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x
+      GROUP BY sector_id, 1 ORDER BY sector_id, 1
+    tolerance_pct: 1.0
+  notes: rate; fertilizer vs power per month for context
+
+- id: iv-009
+  question: Is the gap between GTCL's inflow and outflow unusual in recent months?
+  language: en
+  category: investigation
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: supported
+    entities:
+    - type: organization
+      id: 12
+    tables:
+    - gas_transmission
+    reference_sql: |-
+      WITH t AS (SELECT * FROM gas_transmission WHERE id IN (SELECT MAX(id) FROM gas_transmission WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT to_char(d, 'YYYY-MM') AS month, AVG(i), AVG(o) FROM (
+        SELECT report_date::date AS d, SUM(inflow) AS i, SUM(outflow) AS o FROM t WHERE org_id = 12 AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1) x
+      GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: iv-010
+  question: meghna petrolium er mot stock komche keno?
+  language: banglish
+  category: investigation
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    entities:
+    - type: organization
+      id: 25
+    tables:
+    - oil_stock
+    - oil_sale
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id)),
+      s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT 'stock end Jul', SUM(present_stock) FROM k WHERE org_id = 25 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND report_date::date <= '2026-07-31')
+      UNION ALL
+      SELECT 'stock end Aug', SUM(present_stock) FROM k WHERE org_id = 25 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND report_date::date <= '2026-08-31')
+      UNION ALL
+      SELECT 'stock end Sep', SUM(present_stock) FROM k WHERE org_id = 25 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND report_date::date <= '2026-09-30')
+      UNION ALL
+      SELECT 'sales 2026-07', SUM(sale) FROM s WHERE org_id = 25 AND to_char(report_date, 'YYYY-MM') = '2026-07'
+      UNION ALL
+      SELECT 'sales 2026-08', SUM(sale) FROM s WHERE org_id = 25 AND to_char(report_date, 'YYYY-MM') = '2026-08'
+      UNION ALL
+      SELECT 'sales 2026-09', SUM(sale) FROM s WHERE org_id = 25 AND to_char(report_date, 'YYYY-MM') = '2026-09'
+    tolerance_pct: 1.0
+  notes: level for stock; quantity for sales
