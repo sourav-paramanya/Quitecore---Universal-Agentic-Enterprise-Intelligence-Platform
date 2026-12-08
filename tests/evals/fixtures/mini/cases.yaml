@@ -1,0 +1,39 @@
+- id: oil-001
+  question: "MPPLC er total tel bikri koto?"
+  language: banglish
+  category: direct_sql
+  as_of: 2026-12-01
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+      - {type: organization, id: 25}
+    tables: [oil_sale]
+    reference_sql: "SELECT SUM(sale) FROM oil_sale WHERE org_id = 25"
+
+- id: doc-001
+  question: "পেট্রোবাংলার দায়িত্ব কী?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities:
+      - {type: organization, id: 1}
+    citations:
+      - {filename: "Energy and Mineral Resources Division.pdf", page: 2}
+    must_mention: ["পেট্রোবাংলা"]
+
+- id: stale-001
+  question: "How much oil did organization 23 sell in total?"
+  language: en
+  category: direct_sql
+  as_of: 2026-12-01
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    tables: [oil_sale]
+    reference_sql: "SELECT SUM(sale) FROM oil_sale WHERE org_id = 23"
