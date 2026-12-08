@@ -15,7 +15,7 @@ from evals.runner import PIPELINES, run_eval
 from evals.validate import coverage, validate_dataset
 
 DEFAULT_DATASET = REPO_ROOT / "evals" / "datasets" / "v1"
-DEFAULT_RAG_DIR = REPO_ROOT / "data" / "rag"
+DEFAULT_RAG_DIR = REPO_ROOT / "data" / "docs"
 DEFAULT_OUT = REPO_ROOT / "evals" / "reports"
 
 

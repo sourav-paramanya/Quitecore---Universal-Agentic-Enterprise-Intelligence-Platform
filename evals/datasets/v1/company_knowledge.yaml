@@ -1,0 +1,310 @@
+# Company knowledge (document RAG) questions and document gaps.
+# Source: data/docs/Energy and Mineral Resources Division.pdf (11 pages); page numbers are PDF pages.
+# Numbers in `values` are quoted from the cited page. For bn/banglish questions, facts are checked through
+# `values`, `entities` and `citations` rather than `must_mention`, because a Bangla answer may translate names.
+
+- id: ck-001
+  question: "When was the Energy and Mineral Resources Division established?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 33}]
+    values: [1998]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 1}]
+
+- id: ck-002
+  question: "জ্বালানি ও খনিজ সম্পদ বিভাগের অধীনে মোট কয়টি প্রতিষ্ঠান আছে?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 33}]
+    values: [33]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 1}]
+
+- id: ck-003
+  question: "EMRD er sorasori under e Tier 1 e koyta songstha ache?"
+  language: banglish
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 33}]
+    values: [8]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 1}]
+
+- id: ck-004
+  question: "Which subsidiary companies does BPC manage?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 2}]
+    values: [7]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 3}]
+    must_mention: [ERPLC, POPLC, JOPLC, MPPLC, LPGL, ELBPLC, SAOCL]
+
+- id: ck-005
+  question: "পেট্রোবাংলার অধীনে কয়টি কোম্পানি আছে?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 1}]
+    values: [13]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 2}]
+
+- id: ck-006
+  question: "BERC er kaj ki?"
+  language: banglish
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 8}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 3}]
+
+- id: ck-007
+  question: "Under which law was BERC created?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 8}]
+    values: [2003]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 3}]
+    must_mention: ["Bangladesh Energy Regulatory Commission Act"]
+
+- id: ck-008
+  question: "Where is Bangladesh's only active underground coal mine, and which company operates it?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 20}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 7}]
+    must_mention: [Barapukuria, BCMCL]
+
+- id: ck-009
+  question: "বড়পুকুরিয়া খনির কয়লা প্রধানত কোথায় সরবরাহ করা হয়?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 20}]
+    values: [525]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 7}]
+
+- id: ck-010
+  question: "Titas gas er franchice area kon kon jaygay?"
+  language: banglish
+  category: company_knowledge
+  has_typo: true
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 13}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 6}]
+
+- id: ck-011
+  question: "What is the refining capacity of Eastern Refinery?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 22}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 8}]
+    must_mention: ["1.5 million"]
+
+- id: ck-012
+  question: "শেভরন দেশের মোট গ্যাস সরবরাহের কত শতাংশ দেয়?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 30}]
+    values: [55, 60]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 9}]
+
+- id: ck-013
+  question: "Moheskhali te prothom LNG terminal kobe chalu hoy?"
+  language: banglish
+  category: company_knowledge
+  has_typo: true
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 31}]
+    values: [2018]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 10}]
+
+- id: ck-014
+  question: "What regasification capacity does the Summit LNG terminal add?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 32}]
+    values: [500]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 10}]
+
+- id: ck-015
+  question: "গ্যাস ট্রান্সমিশন কোম্পানি লিমিটেড কবে প্রতিষ্ঠিত হয়?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 12}]
+    values: [1993]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 5}]
+
+- id: ck-016
+  question: "Bangladesh e prothom gas kothay ar kobe paoa jay?"
+  language: banglish
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 11}]
+    values: [1955]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 5}]
+
+- id: ck-017
+  question: "Which gas fields does BGFCL operate?"
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 10}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 5}]
+    must_mention: [Titas, Habiganj, Bakhrabad, Narsingdi, Meghna]
+
+- id: ck-018
+  question: "podma oil er head office kothay?"
+  language: banglish
+  category: company_knowledge
+  has_typo: true
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 23}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 8}]
+
+- id: ck-019
+  question: "হাইড্রোকার্বন ইউনিট কোন বার্ষিক প্রতিবেদন প্রকাশ করে?"
+  language: bn
+  category: company_knowledge
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 5}]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 4}]
+    must_mention: ["Energy Scenario Bangladesh"]
+
+- id: ck-020
+  question: "Which gas distribusion company serves Chattogram, and when was it formed?"
+  language: en
+  category: company_knowledge
+  has_typo: true
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: supported
+    entities: [{type: organization, id: 17}]
+    values: [2010]
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 7}]
+    must_mention: [KGDCL]
+
+# --- Document gaps: plausible organizational questions the documents do not answer ---
+
+- id: un-doc-001
+  question: "জ্বালানি ও খনিজ সম্পদ বিভাগের কর্মচারীদের ছুটির নীতিমালা কী?"
+  language: bn
+  category: unanswerable
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: not_found
+    entities: [{type: organization, id: 33}]
+
+- id: un-doc-002
+  question: "বর্তমানে জ্বালানি ও খনিজ সম্পদ বিভাগের সচিব কে?"
+  language: bn
+  category: unanswerable
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: not_found
+    entities: [{type: organization, id: 33}]
+
+- id: un-doc-003
+  question: "পেট্রোবাংলায় মোট কতজন কর্মী কাজ করেন?"
+  language: bn
+  category: unanswerable
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: not_found
+    entities: [{type: organization, id: 1}]
+
+- id: un-doc-004
+  question: "BERC er bortoman abasik gas tariff koto taka?"
+  language: banglish
+  category: unanswerable
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: not_found
+    entities: [{type: organization, id: 8}]
+
+- id: un-doc-005
+  question: "Titas gas er customer complain hotline number ki?"
+  language: banglish
+  category: unanswerable
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: not_found
+    entities: [{type: organization, id: 13}]
+
+- id: un-doc-006
+  question: "What was Petrobangla's total budget allocation for FY 2025-26?"
+  language: en
+  category: unanswerable
+  as_of: 2026-12-01
+  expected:
+    route: rag
+    status: not_found
+    entities: [{type: organization, id: 1}]
