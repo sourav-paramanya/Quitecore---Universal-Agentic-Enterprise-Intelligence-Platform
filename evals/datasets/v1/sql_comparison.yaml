@@ -1,0 +1,573 @@
+# Comparison questions (execution_mode multi). Same date conventions and DQ rules as sql_direct.yaml.
+# Reference queries select names as text so only the figures become expected numbers.
+
+- id: cp-001
+  question: Compare diesel sales of Padma, Jamuna and Meghna in September 2026.
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: organization
+      id: 24
+    - type: organization
+      id: 25
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT
+        SUM(CASE WHEN org_id = 23 THEN sale END),
+        SUM(CASE WHEN org_id = 24 THEN sale END),
+        SUM(CASE WHEN org_id = 25 THEN sale END)
+      FROM s WHERE oil_product_id = 19 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+    tolerance_pct: 1.0
+
+- id: cp-002
+  question: padma ar jamuna oil er ager maser bikri tulona koro, koto percent tofat?
+  language: banglish
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: organization
+      id: 24
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
+      m AS (SELECT SUM(CASE WHEN org_id = 23 THEN sale END) AS a, SUM(CASE WHEN org_id = 24 THEN sale END) AS b FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01')
+      SELECT a, b, ROUND((((a) - (b)) / NULLIF((b), 0) * 100)::numeric, 1) FROM m
+    tolerance_pct: 1.0
+  notes: percent = (Padma - Jamuna) / Jamuna
+
+- id: cp-003
+  question: গত ছয় মাসে মাসভিত্তিক মোট তেল বিক্রি দেখাও।
+  language: bn
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s WHERE report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+
+- id: cp-004
+  question: Which oil marketing company sold the most octane in FY 2025-26?
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: organization
+      id: 24
+    - type: organization
+      id: 25
+    - type: oil_product
+      id: 17
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT
+        SUM(CASE WHEN org_id = 23 THEN sale END),
+        SUM(CASE WHEN org_id = 24 THEN sale END),
+        SUM(CASE WHEN org_id = 25 THEN sale END)
+      FROM s WHERE oil_product_id = 17 AND report_date >= '2025-07-01' AND report_date < '2026-07-01'
+    tolerance_pct: 1.0
+
+- id: cp-005
+  question: By what percent did total oil sales in September 2026 differ from August 2026?
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT (SELECT SUM(sale) FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01'), (SELECT SUM(sale) FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'), ROUND(((((SELECT SUM(sale) FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01')) - ((SELECT SUM(sale) FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01'))) / NULLIF(((SELECT SUM(sale) FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01')), 0) * 100)::numeric, 1)
+    tolerance_pct: 1.0
+
+- id: cp-006
+  question: diesel, octane ar petrol er ager maser bikri tulona koro
+  language: banglish
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: oil_product
+      id: 19
+    - type: oil_product
+      id: 17
+    - type: oil_product
+      id: 18
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT
+        SUM(CASE WHEN oil_product_id = 19 THEN sale END),
+        SUM(CASE WHEN oil_product_id = 17 THEN sale END),
+        SUM(CASE WHEN oil_product_id = 18 THEN sale END)
+      FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'
+    tolerance_pct: 1.0
+
+- id: cp-007
+  question: পদ্মা অয়েলের ২০২৪-২৫ ও ২০২৫-২৬ অর্থবছরের ডিজেল বিক্রির তুলনা করো।
+  language: bn
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
+      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN sale END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN sale END) AS b FROM s WHERE org_id = 23 AND oil_product_id = 19)
+      SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
+    tolerance_pct: 1.0
+
+- id: cp-008
+  question: Compare the average daily gas production of BAPEX, BGFCL and SGFL in September 2026.
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 9
+    - type: organization
+      id: 10
+    - type: organization
+      id: 11
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, org_id, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id IN (9, 10, 11) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY org_id ORDER BY org_id
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-009
+  question: Chevron ar Tullow er gas utpadon er tulona koro gato 6 mashe
+  language: banglish
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 29
+    - type: organization
+      id: 30
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, org_id, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id IN (29, 30) AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY org_id ORDER BY org_id
+    tolerance_pct: 1.0
+  notes: 'rate: average daily over Apr-Sep 2026'
+
+- id: cp-010
+  question: What share of national gas supply came from LNG in September 2026?
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: gas_cat
+      id: LNG
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      d AS (SELECT report_date::date AS d, SUM(production) AS total, SUM(CASE WHEN gas_cat = 'LNG' THEN production ELSE 0 END) AS lng
+        FROM p WHERE production_type = 'gas' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
+      SELECT AVG(total), AVG(lng), ROUND((AVG(lng) / AVG(total) * 100)::numeric, 1) FROM d
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-011
+  question: গত ছয় মাসে মাসভিত্তিক গড় দৈনিক জাতীয় গ্যাস উৎপাদন দেখাও।
+  language: bn
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT to_char(d, 'YYYY-MM') AS month, AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total FROM p WHERE production_type = 'gas' AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1) x
+      GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-012
+  question: Rank the top 5 gas fields by average daily production in September 2026.
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - gas_production
+    - gas_field
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      f AS (SELECT gas_field_id, AVG(day_total) AS avg_rate FROM (
+        SELECT report_date::date AS d, gas_field_id, SUM(production) AS day_total FROM p
+        WHERE production_type = 'gas' AND gas_field_id IS NOT NULL AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
+      SELECT gf.field_name, f.avg_rate FROM f JOIN gas_field gf ON gf.id = f.gas_field_id ORDER BY f.avg_rate DESC LIMIT 5
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-013
+  question: NOC, IOC ar LNG er gor doinik supply er tulona koro ager mashe
+  language: banglish
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: gas_cat
+      id: NOC
+    - type: gas_cat
+      id: IOC
+    - type: gas_cat
+      id: LNG
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT gas_cat, AVG(day_total) FROM (
+        SELECT report_date::date AS d, gas_cat, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-014
+  question: Compare gas supply to the power and fertilizer sectors in September 2026.
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: sector
+      id: 1
+    - type: sector
+      id: 2
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, sector_id, SUM(supply) AS day_total
+        FROM g WHERE sector_id IN (1, 2) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY sector_id ORDER BY sector_id
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-015
+  question: গত মাসে কোন বিতরণ কোম্পানি সবচেয়ে বেশি গ্যাস সরবরাহ করেছে?
+  language: bn
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - gas_distribution
+    - organization_info
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id)),
+      o AS (SELECT org_id, AVG(day_total) AS avg_rate FROM (
+        SELECT report_date::date AS d, org_id, SUM(supply) AS day_total FROM g WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY 1)
+      SELECT oi.org_short_name, o.avg_rate FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.avg_rate DESC
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-016
+  question: How did Titas Gas's average daily supply change from August to September 2026?
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 13
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id)),
+      d AS (SELECT report_date::date AS d, SUM(supply) AS day_total FROM g WHERE org_id = 13 AND report_date >= '2026-08-01' AND report_date < '2026-10-01' GROUP BY 1),
+      m AS (SELECT AVG(CASE WHEN d < '2026-09-01' THEN day_total END) AS a, AVG(CASE WHEN d >= '2026-09-01' THEN day_total END) AS b FROM d)
+      SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-017
+  question: Karnaphuli ar Bakhrabad gas er power sector e supply er tulona koro ager mashe
+  language: banglish
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 17
+    - type: organization
+      id: 14
+    - type: sector
+      id: 1
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, org_id, SUM(supply) AS day_total
+        FROM g WHERE sector_id = 1 AND org_id IN (14, 17) AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY org_id ORDER BY org_id
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-018
+  question: Compare monthly coal production at Barapukuria over the last six months.
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0
+
+- id: cp-019
+  question: ২০২৪-২৫ এবং ২০২৫-২৬ অর্থবছরে বড়পুকুরিয়ার কয়লা উৎপাদনের পার্থক্য কত শতাংশ?
+  language: bn
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id)),
+      m AS (SELECT SUM(CASE WHEN report_date >= '2024-07-01' AND report_date < '2025-07-01' THEN quantity_mt END) AS a, SUM(CASE WHEN report_date >= '2025-07-01' AND report_date < '2026-07-01' THEN quantity_mt END) AS b FROM c WHERE org_id = 20)
+      SELECT a, b, ROUND((((b) - (a)) / NULLIF((a), 0) * 100)::numeric, 1) FROM m
+    tolerance_pct: 1.0
+
+- id: cp-020
+  question: Compare the end-of-September 2026 diesel stock of Padma, Jamuna and Meghna.
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: organization
+      id: 24
+    - type: organization
+      id: 25
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_stock
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
+      SELECT 'Padma', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+      UNION ALL
+      SELECT 'Jamuna', SUM(present_stock) FROM k WHERE org_id = 24 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 24 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+      UNION ALL
+      SELECT 'Meghna', SUM(present_stock) FROM k WHERE org_id = 25 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+    tolerance_pct: 1.0
+  notes: 'level: last reported day'
+
+- id: cp-021
+  question: padma oil er diesal stock august er shesh theke september er shesh e koto bodlaise?
+  language: banglish
+  category: comparison
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_stock
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
+      SELECT 'end Aug', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-08-31')
+      UNION ALL
+      SELECT 'end Sep', SUM(present_stock) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-09-30')
+    tolerance_pct: 1.0
+  notes: 'level: last reported day of each month'
+
+- id: cp-022
+  question: How did GTCL's average daily inflow compare with its outflow in September 2026?
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 12
+    tables:
+    - gas_transmission
+    reference_sql: |-
+      WITH t AS (SELECT * FROM gas_transmission WHERE id IN (SELECT MAX(id) FROM gas_transmission WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id)),
+      d AS (SELECT report_date::date AS d, SUM(inflow) AS i, SUM(outflow) AS o FROM t WHERE org_id = 12 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
+      SELECT AVG(i), AVG(o) FROM d
+    tolerance_pct: 1.0
+  notes: rate
+
+- id: cp-023
+  question: গত মাসে বিক্রির ভিত্তিতে শীর্ষ ৫টি পেট্রোলিয়াম পণ্য কোনগুলো?
+  language: bn
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - oil_sale
+    - oil_product
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT op.product_name, SUM(s.sale) AS total FROM s JOIN oil_product op ON op.id = s.oil_product_id
+      WHERE s.report_date >= '2026-09-01' AND s.report_date < '2026-10-01' GROUP BY 1 ORDER BY total DESC LIMIT 5
+    tolerance_pct: 1.0
+
+- id: cp-024
+  question: What share of September 2026 oil sales did each marketing company have?
+  language: en
+  category: comparison
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities: []
+    tables:
+    - oil_sale
+    - organization_info
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
+      o AS (SELECT org_id, SUM(sale) AS total FROM s WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1)
+      SELECT oi.org_short_name, o.total, ROUND((o.total / SUM(o.total) OVER () * 100)::numeric, 1)
+      FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.total DESC
+    tolerance_pct: 1.0
+
+- id: cp-025
+  question: meghana petroleum er gato 3 mash er masik bikri dekhao
+  language: banglish
+  category: comparison
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: multi
+    status: supported
+    entities:
+    - type: organization
+      id: 25
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s WHERE org_id = 25 AND report_date >= '2026-07-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
+    tolerance_pct: 1.0

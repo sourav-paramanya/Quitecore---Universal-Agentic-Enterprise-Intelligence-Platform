@@ -1,0 +1,646 @@
+# Direct SQL questions (execution_mode single) and data gaps. as_of 2026-10-12: data ends 2026-10-11,
+# so gotokal/yesterday = 2026-10-11, ager mash/last month = 2026-09. Every query applies DQ01 + DQ03 dedup.
+# Rates (MMCFD) are SUM per day then AVG across days; stocks are levels on the last reported day.
+
+- id: ds-001
+  question: Padma oil er gotokal er total tel bikri koto?
+  language: banglish
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 23 AND report_date::date = '2026-10-11'
+
+- id: ds-002
+  question: How much diesel did Meghna Petroleum sell yesterday?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 25
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 25 AND oil_product_id = 19 AND report_date::date = '2026-10-11'
+
+- id: ds-003
+  question: গতকাল যমুনা অয়েলের অকটেন বিক্রি কত মেট্রিক টন?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 24
+    - type: oil_product
+      id: 17
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 24 AND oil_product_id = 17 AND report_date::date = '2026-10-11'
+
+- id: ds-004
+  question: jomuna oil er ager maser total bikri koto?
+  language: banglish
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 24
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 24 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+
+- id: ds-005
+  question: What were total kerosene sales across all companies in September 2026?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: oil_product
+      id: 20
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE oil_product_id = 20 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+
+- id: ds-006
+  question: ২০২৫-২৬ অর্থবছরে পদ্মা অয়েলের মোট ডিজেল বিক্রি কত?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 23 AND oil_product_id = 19 AND report_date >= '2025-07-01' AND report_date < '2026-07-01'
+
+- id: ds-007
+  question: What was the national gas production yesterday?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities: []
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND report_date::date = '2026-10-11'
+  notes: National total includes LNG rows (gas_cat LNG, NULL field/well).
+
+- id: ds-008
+  question: gotokal LNG theke koto gas supply hoyeche?
+  language: banglish
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: gas_cat
+      id: LNG
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND gas_cat = 'LNG' AND report_date::date = '2026-10-11'
+
+- id: ds-009
+  question: What was Chevron's average daily gas production in September 2026?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 30
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id = 30 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: 'rate: SUM per day, then AVG.'
+
+- id: ds-010
+  question: সেপ্টেম্বর ২০২৬-এ বিবিয়ানা গ্যাসক্ষেত্রের গড় দৈনিক উৎপাদন কত ছিল?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: gas_field
+      id: 21
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND gas_field_id = 21 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: rate
+
+- id: ds-011
+  question: bibiana field er gotokal er gas utpadon koto?
+  language: banglish
+  category: direct_sql
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: gas_field
+      id: 21
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND gas_field_id = 21 AND report_date::date = '2026-10-11'
+
+- id: ds-012
+  question: How much condensate did BGFCL produce in September 2026?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 10
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'condensate' AND org_id = 10 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+  notes: 'condensate is a quantity in BBL: SUM.'
+
+- id: ds-013
+  question: What was the average daily IOC gas production last month?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: gas_cat
+      id: IOC
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND gas_cat = 'IOC' AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: rate
+
+- id: ds-014
+  question: গতকাল বিদ্যুৎ খাতে মোট কত গ্যাস সরবরাহ করা হয়েছে?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: sector
+      id: 1
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT SUM(supply) FROM g WHERE sector_id = 1 AND report_date::date = '2026-10-11'
+
+- id: ds-015
+  question: tittas gas er ager mashe power sector e gor doinik supply koto?
+  language: banglish
+  category: direct_sql
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 13
+    - type: sector
+      id: 1
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(supply) AS day_total
+        FROM g WHERE org_id = 13 AND sector_id = 1 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: rate
+
+- id: ds-016
+  question: What was the average daily gas supply to the fertilizer sector in September 2026?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: sector
+      id: 2
+    tables:
+    - gas_distribution
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(supply) AS day_total
+        FROM g WHERE sector_id = 2 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: rate
+
+- id: ds-017
+  question: How much gas did GTCL receive into its network yesterday?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 12
+    tables:
+    - gas_transmission
+    reference_sql: |-
+      WITH t AS (SELECT * FROM gas_transmission WHERE id IN (SELECT MAX(id) FROM gas_transmission WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT SUM(inflow) FROM t WHERE org_id = 12 AND report_date::date = '2026-10-11'
+
+- id: ds-018
+  question: গত মাসে জিটিসিএলের গড় দৈনিক গ্যাস ট্রান্সমিশন কত ছিল?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 12
+    tables:
+    - gas_transmission
+    reference_sql: |-
+      WITH t AS (SELECT * FROM gas_transmission WHERE id IN (SELECT MAX(id) FROM gas_transmission WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(transmission) AS day_total
+        FROM t WHERE org_id = 12 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+  notes: rate
+
+- id: ds-019
+  question: gotokal Barapukuria theke koto koyla tola hoyeche?
+  language: banglish
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date::date = '2026-10-11'
+
+- id: ds-020
+  question: How much coal did BCMCL produce in FY 2025-26?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date >= '2025-07-01' AND report_date < '2026-07-01'
+
+- id: ds-021
+  question: সেপ্টেম্বর ২০২৬-এ বড়পুকুরিয়ায় মোট কত টন কয়লা উৎপাদন হয়েছে?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 20
+    tables:
+    - coal_daily_production
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id))
+      SELECT SUM(quantity_mt) FROM c WHERE org_id = 20 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+
+- id: ds-022
+  question: What is Padma Oil's diesel closing stock as of yesterday?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: oil_product
+      id: 19
+    tables:
+    - oil_stock
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
+      SELECT SUM(present_stock) FROM k
+      WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date = (
+        SELECT MAX(report_date::date) FROM k WHERE org_id = 23 AND oil_product_id = 19 AND report_date::date <= '2026-10-11')
+  notes: 'level: last reported day.'
+
+- id: ds-023
+  question: meghna petrolium er octane er stock ekhon koto ache?
+  language: banglish
+  category: direct_sql
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 25
+    - type: oil_product
+      id: 17
+    tables:
+    - oil_stock
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
+      SELECT SUM(present_stock) FROM k
+      WHERE org_id = 25 AND oil_product_id = 17 AND report_date::date = (
+        SELECT MAX(report_date::date) FROM k WHERE org_id = 25 AND oil_product_id = 17 AND report_date::date <= '2026-10-11')
+  notes: level
+
+- id: ds-024
+  question: ৩০ সেপ্টেম্বর ২০২৬ তারিখে যমুনা অয়েলের কেরোসিন মজুদ কত ছিল?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 24
+    - type: oil_product
+      id: 20
+    tables:
+    - oil_stock
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
+      SELECT SUM(present_stock) FROM k
+      WHERE org_id = 24 AND oil_product_id = 20 AND report_date::date = (
+        SELECT MAX(report_date::date) FROM k WHERE org_id = 24 AND oil_product_id = 20 AND report_date::date <= '2026-09-30')
+  notes: level
+
+- id: ds-025
+  question: What was the total petroleum closing stock of Padma, Jamuna and Meghna at the end of September 2026?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 23
+    - type: organization
+      id: 24
+    - type: organization
+      id: 25
+    tables:
+    - oil_stock
+    reference_sql: |-
+      WITH k AS (SELECT * FROM oil_stock WHERE id IN (SELECT MAX(id) FROM oil_stock WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id))
+      SELECT SUM(present_stock) FROM k
+      WHERE org_id IN (23, 24, 25) AND report_date::date = (
+        SELECT MAX(report_date::date) FROM k WHERE org_id IN (23, 24, 25) AND report_date::date <= '2026-09-30')
+  notes: level; never SUM across days.
+
+- id: ds-026
+  question: jet fual er gotokal er bikri koto?
+  language: banglish
+  category: direct_sql
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: oil_product
+      id: 10
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE oil_product_id = 10 AND report_date::date = '2026-10-11'
+
+- id: ds-027
+  question: How much LPG was sold in September 2026?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: oil_product
+      id: 4
+    tables:
+    - oil_sale
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE oil_product_id = 4 AND report_date >= '2026-09-01' AND report_date < '2026-10-01'
+
+- id: ds-028
+  question: গতকাল দেশীয় গ্যাসক্ষেত্রগুলো থেকে মোট কত গ্যাস উৎপাদন হয়েছে?
+  language: bn
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: gas_cat
+      id: NOC
+    - type: gas_cat
+      id: IOC
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND gas_cat IN ('NOC', 'IOC') AND report_date::date = '2026-10-11'
+  notes: Domestic = NOC + IOC (glossary).
+
+- id: ds-029
+  question: petrobangal er company gula gotokal koto gas utpadon koreche?
+  language: banglish
+  category: direct_sql
+  has_typo: true
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: gas_cat
+      id: NOC
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND gas_cat = 'NOC' AND report_date::date = '2026-10-11'
+
+- id: ds-030
+  question: What was SGFL's average daily gas production in FY 2025-26?
+  language: en
+  category: direct_sql
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    execution_mode: single
+    status: supported
+    entities:
+    - type: organization
+      id: 11
+    tables:
+    - gas_production
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id = 11 AND report_date >= '2025-07-01' AND report_date < '2026-07-01' GROUP BY 1) x
+  notes: rate
+
+- id: un-sql-001
+  question: 2023 sale e padma oil er total bikri koto chilo?
+  language: banglish
+  category: unanswerable
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    status: not_found
+    entities:
+    - type: organization
+      id: 23
+    tables:
+    - oil_sale
+  notes: 'DQ01: only report_date >= 2024-07-01 is valid.'
+
+- id: un-sql-002
+  question: What was the gas demand of Titas Gas yesterday?
+  language: en
+  category: unanswerable
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    status: not_found
+    entities:
+    - type: organization
+      id: 13
+    tables:
+    - gas_distribution
+  notes: demand column is empty in every row.
+
+- id: un-sql-003
+  question: গতকাল মধ্যপাড়া খনিতে কত পাথর উত্তোলন হয়েছে?
+  language: bn
+  category: unanswerable
+  as_of: '2026-10-12'
+  expected:
+    route: sql_analytics
+    status: not_found
+    entities:
+    - type: organization
+      id: 21
+    tables: []
+  notes: No table records hard-rock production.
