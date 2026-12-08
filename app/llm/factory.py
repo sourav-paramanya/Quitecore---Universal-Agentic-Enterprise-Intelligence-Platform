@@ -21,7 +21,7 @@ def make_chat_model(settings: Settings, tier: Tier) -> BaseChatModel:
     model = settings.fast_llm_model if tier == "fast" else settings.reasoning_llm_model
     if not model.strip():
         raise ValueError(f"{tier.upper()}_LLM_MODEL is not set")
-    kwargs: dict = {"temperature": settings.llm_temperature}
+    kwargs: dict = {"temperature": settings.llm_temperature, "timeout": settings.agent_timeout_sec, "max_retries": 1}
     if settings.llm_api_key:
         kwargs["api_key"] = settings.llm_api_key
     if settings.llm_base_url:

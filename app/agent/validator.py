@@ -1,46 +1,92 @@
 """Check a submitted answer before any user sees it (spec §4.5).
 
-1. number provenance: every visible number is backed by referenced evidence;
+1. number provenance: every number the user can see — in answer_text, limitations and every text field of every
+   block — is backed by referenced evidence; only real dates/years and numbers from the question are exempt;
 2. entity IDs exist in the knowledge DB;
 3. UI blocks reference evidence that exists, is cited, and has the named columns/values;
-4. status consistency: supported needs successful evidence; not_found/ambiguous carry no figures.
+4. status consistency: supported needs successful data or document evidence; not_found/ambiguous carry no figures.
 """
 
 import json
 import re
 from typing import Any
 
-from app.agent.models import Chart, Evidence, FinalAnswer, MetricCard, Table, UIBlock
-from app.agent.numbers import close, extract_numbers
+from app.agent.models import Chart, Citations, Evidence, FinalAnswer, MetricCard, Table, TextBlock, UIBlock
+from app.agent.numbers import NumberToken, close, extract_numbers, find_numbers
 from app.knowledge.structured_kb import KnowledgeBase
 from app.sql.executor import QueryResult
 
-__all__ = ["block_numbers", "extract_numbers", "strip_unverified", "unverified_numbers", "validate_answer"]
+__all__ = ["block_numbers", "extract_numbers", "strip_unverified", "unverified_numbers", "validate_answer",
+           "unverified_in_text"]
 
 LIMITATION = "Some figures could not be verified and were removed."
+_SUPPORTING = {"sql", "calculation", "document", "knowledge_db"}
+
+_MONTHS = (r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+           r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|জানুয়ারি|ফেব্রুয়ারি|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টেম্বর"
+           r"|অক্টোবর|নভেম্বর|ডিসেম্বর")
+_DATE = re.compile(
+    rf"\d{{4}}-\d{{2}}(?:-\d{{2}})?|\d{{1,2}}/\d{{1,2}}/\d{{2,4}}|\d{{1,2}}\s+(?:{_MONTHS})\b(?:,?\s+\d{{4}})?"
+    rf"|(?:{_MONTHS})\s+\d{{1,2}}(?:,\s*\d{{4}})?\b|(?:{_MONTHS})[,\s]+\d{{4}}",
+    re.IGNORECASE,
+)
+_UNIT_AFTER = re.compile(r"\s*(?:%|mt\b|mmcfd|mmscfd|mmcf|bbl|mw\b|tk\b|টাকা|টন|মেট্রিক|tons?\b|tonnes?\b|barrels?\b)",
+                         re.IGNORECASE)
+_BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+
+def _exempt_tokens(text: str, question_numbers: list[float]) -> list[NumberToken]:
+    """Tokens of `text` that are not exempt: exempt are numbers from the question, dates, and bare 4-digit years."""
+    t = text.translate(_BN_DIGITS)
+    date_spans = [m.span() for m in _DATE.finditer(t)]
+    keep = []
+    for tok in find_numbers(text):
+        if any(close(tok.value, q, rel=0, abs_tol=1e-9) for q in question_numbers):
+            continue
+        if any(s <= tok.start and tok.end <= e for s, e in date_spans):
+            continue
+        is_year = (not tok.scaled and re.fullmatch(r"\d{4}", tok.raw) and 1900 <= tok.value <= 2100
+                   and not _UNIT_AFTER.match(t, tok.end))
+        if is_year:
+            continue
+        keep.append(tok)
+    return keep
+
+
+def _block_texts(b: UIBlock) -> list[str]:
+    """Free text shown by a block (numeric cells and metric values are handled separately)."""
+    if isinstance(b, TextBlock):
+        return [b.markdown]
+    if isinstance(b, Chart):
+        return [b.title]
+    if isinstance(b, MetricCard):
+        return [b.label, b.unit, b.period or ""]
+    if isinstance(b, Table):
+        return [*b.columns, *(c for row in b.rows for c in row if isinstance(c, str))]
+    return []  # citations name sources (file names, pages); they are not claims
+
+
+def _cell_numbers(cell: Any) -> list[float]:
+    if isinstance(cell, bool) or cell is None:
+        return []
+    if isinstance(cell, (int, float)):
+        return [float(cell)]
+    return extract_numbers(str(cell))
 
 
 def block_numbers(blocks: list[UIBlock]) -> list[float]:
+    """Every number shown by the blocks, in display order."""
     out: list[float] = []
     for b in blocks:
         if isinstance(b, MetricCard):
             out.append(float(b.value))
+            out += [n for s in (b.label, b.unit, b.period or "") for n in extract_numbers(s)]
         elif isinstance(b, Table):
-            for row in b.rows:
-                for cell in row:
-                    if isinstance(cell, (int, float)) and not isinstance(cell, bool):
-                        out.append(float(cell))
-                    elif isinstance(cell, str):
-                        out.extend(extract_numbers(cell))
+            out += [n for c in b.columns for n in extract_numbers(c)]
+            out += [n for row in b.rows for c in row for n in _cell_numbers(c)]
+        else:
+            out += [n for s in _block_texts(b) for n in extract_numbers(s)]
     return out
-
-
-def _exempt(value: float, question_numbers: list[float]) -> bool:
-    if any(close(value, q, rel=0, abs_tol=1e-9) for q in question_numbers):
-        return True
-    if value == int(value) and (0 <= value <= 31 or 1900 <= value <= 2100):
-        return True
-    return False
 
 
 def _flatten_numbers(obj: Any) -> list[float]:
@@ -63,7 +109,7 @@ def _evidence_numbers(eid: str, evidence: dict[str, Evidence], results: dict[str
         return []
     if ev.source_type == "sql":
         res = results.get(eid)
-        return _flatten_numbers([list(r) for r in res.rows]) if res else []
+        return [float(res.row_count), *_flatten_numbers([list(r) for r in res.rows])] if res else []
     if ev.source_type == "calculation":
         return _flatten_numbers(ev.content.get("result") if isinstance(ev.content, dict) else ev.content)
     if ev.source_type in ("document", "knowledge_db"):
@@ -72,14 +118,29 @@ def _evidence_numbers(eid: str, evidence: dict[str, Evidence], results: dict[str
     return []
 
 
-def _visible_numbers(answer: FinalAnswer) -> list[float]:
-    return extract_numbers(answer.answer_text) + block_numbers(answer.blocks)
+def _visible_texts(answer: FinalAnswer) -> list[str]:
+    return [answer.answer_text, *answer.limitations, *(s for b in answer.blocks for s in _block_texts(b))]
+
+
+def _visible_values(answer: FinalAnswer, question: str) -> list[float]:
+    qn = extract_numbers(question)
+    values = [tok.value for text in _visible_texts(answer) for tok in _exempt_tokens(text, qn)]
+    for b in answer.blocks:
+        if isinstance(b, MetricCard):
+            values.append(float(b.value))
+        if isinstance(b, Table):
+            values += [float(c) for row in b.rows for c in row if isinstance(c, (int, float)) and not isinstance(c, bool)]
+    return values
 
 
 def unverified_numbers(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult], question: str) -> set[float]:
     pool = [n for eid in answer.evidence_refs for n in _evidence_numbers(eid, evidence, results)]
-    qnums = extract_numbers(question)
-    return {v for v in _visible_numbers(answer) if not _exempt(v, qnums) and not any(close(v, p) for p in pool)}
+    return {v for v in _visible_values(answer, question) if not any(close(v, p) for p in pool)}
+
+
+def unverified_in_text(text: str, question: str) -> set[float]:
+    """Non-exempt numbers in a text that cites no evidence (clarifications, not_found answers)."""
+    return {t.value for t in _exempt_tokens(text, extract_numbers(question))}
 
 
 def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult],
@@ -115,10 +176,12 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
             findings.append(f"block {i} value {b.value:g} is not in {ref}")
 
     if answer.status == "supported":
-        if not any(evidence.get(e) and evidence[e].execution_status == "success" for e in answer.evidence_refs):
-            findings.append("status is supported but no successful evidence is referenced (zero rows is not a zero answer)")
+        if not any(evidence.get(e) and evidence[e].execution_status == "success" and evidence[e].source_type in _SUPPORTING
+                   for e in answer.evidence_refs):
+            findings.append("status is supported but no successful data or document evidence is referenced "
+                            "(zero rows is not a zero answer)")
     if answer.status in ("not_found", "ambiguous"):
-        figures = [v for v in _visible_numbers(answer) if not _exempt(v, extract_numbers(question))]
+        figures = sorted({v for t in _visible_texts(answer) for v in unverified_in_text(t, question)})
         if figures:
             findings.append(f"a {answer.status} answer must not state figures: {figures}")
     return findings
@@ -127,14 +190,24 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
 _SENTENCE = re.compile(r"(?<=[।!?])\s*|(?<=\.)\s+(?=\D)|\n+")
 
 
-def strip_unverified(answer: FinalAnswer, unverified: set[float]) -> FinalAnswer:
-    def bad(nums: list[float]) -> bool:
-        return any(close(n, u, rel=0, abs_tol=1e-9) for n in nums for u in unverified)
+def _has(text: str, unverified: set[float]) -> bool:
+    return any(close(n, u, rel=0, abs_tol=1e-9) for n in extract_numbers(text) for u in unverified)
 
-    sentences = [s for s in _SENTENCE.split(answer.answer_text) if s and s.strip()]
-    text = " ".join(s.strip() for s in sentences if not bad(extract_numbers(s)))
-    blocks = [b for b in answer.blocks if not bad(block_numbers([b]))]
+
+def strip_sentences(text: str, unverified: set[float]) -> str:
+    sentences = [s for s in _SENTENCE.split(text) if s and s.strip()]
+    return " ".join(s.strip() for s in sentences if not _has(s, unverified))
+
+
+def strip_unverified(answer: FinalAnswer, unverified: set[float]) -> FinalAnswer:
+    def block_ok(b: UIBlock) -> bool:
+        if isinstance(b, Citations):
+            return True
+        return not any(close(n, u, rel=0, abs_tol=1e-9) for n in block_numbers([b]) for u in unverified)
+
     return answer.model_copy(update={
-        "answer_text": text, "blocks": blocks, "status": "partial",
-        "limitations": [*answer.limitations, LIMITATION],
+        "answer_text": strip_sentences(answer.answer_text, unverified),
+        "blocks": [b for b in answer.blocks if block_ok(b)],
+        "status": "partial",
+        "limitations": [*(l for l in answer.limitations if not _has(l, unverified)), LIMITATION],
     })

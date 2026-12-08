@@ -5,6 +5,7 @@ read-only SQL, SQL budget, calculations by code only, entity IDs from the knowle
 """
 
 import json
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -70,26 +71,17 @@ def _norm_row(row: tuple) -> list:
 # ---- argument schemas -------------------------------------------------------------------------
 
 
-class CellRef(BaseModel):
+class Operand(BaseModel):
+    """One named input. Exactly one shape: a cell (row + column), a whole column (column only), or a value
+    (value) that appears in a document, glossary or calculation evidence. Flat on purpose: every provider's
+    tool-schema converter keeps it intact."""
+
     model_config = ConfigDict(extra="forbid")
-    evidence_id: str = Field(description="SQL evidence id, e.g. q1")
-    row: int = Field(description="0-based row index")
-    column: str
-
-
-class ValueRef(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    evidence_id: str = Field(description="document (dN), glossary (gN) or calculation (cN) evidence id")
-    value: float = Field(description="a number that appears in that evidence")
-
-
-class ColumnRef(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    evidence_id: str = Field(description="SQL evidence id, e.g. q1")
-    column: str
-
-
-Operand = CellRef | ValueRef | ColumnRef
+    name: str = Field(description="the input's name, e.g. old, new, part, total, values, rows, a, b, first, last")
+    evidence_id: str = Field(description="evidence id: q1 (SQL), d1 (document), g1 (glossary), c1 (calculation)")
+    row: int = Field(default=None, description="0-based row of a SQL result; give with column for one cell")
+    column: str = Field(default=None, description="column of a SQL result; alone means the whole column")
+    value: float = Field(default=None, description="a number that appears in a document/glossary/calculation evidence")
 
 
 class ResolveArgs(BaseModel):
@@ -108,9 +100,9 @@ class SqlArgs(BaseModel):
 
 class CalcArgs(BaseModel):
     operation: str = Field(description="sum | average | difference | percentage_change | share | growth_rate | rank")
-    operands: dict[str, Operand] = Field(
-        description="sum/average: {values}; difference: {a, b}; percentage_change: {old, new}; share: {part, total}; "
-        "growth_rate: {first, last}; rank: {rows: ColumnRef}"
+    operands: list[Operand] = Field(
+        description="named inputs — sum/average: values; difference: a, b; percentage_change: old, new; "
+        "share: part, total; growth_rate: first, last; rank: rows (a column)"
     )
     params: dict[str, Any] = Field(default_factory=dict, description="growth_rate: {periods}; rank: {descending}")
 
@@ -150,6 +142,9 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         return _dump(describe_tables(ctx.kb, tables=tables, domain=domain))
 
     def tool_sql(sql: str, purpose: str) -> str:
+        remaining = ctx.budget.deadline - time.monotonic()
+        if remaining <= 0:
+            return _dump({"error": "time limit reached; answer from the evidence you have"})
         if ctx.budget.sql_exhausted():
             return _dump({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); answer from the evidence you have"})
         ctx.budget.sql_calls += 1
@@ -157,7 +152,8 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         ctx.emit("tool", {"name": "run_sql", "summary": purpose})
         try:
             res = run_select(ctx.engine, sql, known_tables=ctx.kb.table_names(),
-                             timeout_s=ctx.settings.sql_query_timeout_sec, max_rows=ctx.settings.max_sql_rows)
+                             timeout_s=max(1, min(ctx.settings.sql_query_timeout_sec, int(remaining))),
+                             max_rows=ctx.settings.max_sql_rows)
         except (SqlRejected, sqlalchemy.exc.SQLAlchemyError) as err:
             msg = str(err).splitlines()[0]
             ctx.evidence[qid] = Evidence(source_type="sql", source_id=qid, description=purpose,
@@ -173,14 +169,18 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                       "rows": [_norm_row(r) for r in res.rows[:PREVIEW_ROWS]]})
 
     def _resolve(op: Operand) -> Any:
-        if isinstance(op, CellRef):
+        shapes = [op.row is not None and op.column is not None, op.row is None and op.column is not None and op.value is None,
+                  op.value is not None and op.row is None and op.column is None]
+        if sum(shapes) != 1:
+            raise ValueError(f"operand {op.name}: give row+column, column alone, or value")
+        if op.row is not None:
             res = ctx.results.get(op.evidence_id)
             if res is None:
                 raise ValueError(f"no SQL result {op.evidence_id}")
             if op.column not in res.columns or not 0 <= op.row < res.row_count:
                 raise ValueError(f"{op.evidence_id} has no row {op.row} / column {op.column}")
             return _norm_row(res.rows[op.row])[res.columns.index(op.column)]
-        if isinstance(op, ColumnRef):
+        if op.column is not None:
             res = ctx.results.get(op.evidence_id)
             if res is None or op.column not in res.columns:
                 raise ValueError(f"{op.evidence_id} has no column {op.column}")
@@ -199,29 +199,30 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
             raise ValueError(f"{op.value} does not appear in {op.evidence_id}")
         return op.value
 
-    def tool_calc(operation: str, operands: dict[str, Operand], params: dict[str, Any] | None = None) -> str:
+    def tool_calc(operation: str, operands: list[Operand], params: dict[str, Any] | None = None) -> str:
         params = params or {}
+        by_name = {o.name: o for o in operands}
         fn = CALCULATIONS.get(operation)
         if fn is None:
             return _dump({"error": f"unknown operation {operation}; use one of {sorted(CALCULATIONS)}"})
         try:
             if operation == "rank":
-                ref = operands["rows"]
+                ref = by_name["rows"]
                 res = ctx.results[ref.evidence_id]
                 rows = [dict(zip(res.columns, _norm_row(r))) for r in res.rows]
                 result = fn(rows, ref.column, bool(params.get("descending", True)))
             else:
-                args = {k: _resolve(v) for k, v in operands.items()}
+                args = {o.name: _resolve(o) for o in operands}
                 if operation == "growth_rate":
                     args["periods"] = int(params["periods"])
                 result = fn(**args)
         except (KeyError, ValueError, TypeError, ZeroDivisionError) as err:
             return _dump({"error": f"{type(err).__name__}: {err}"})
         cid = ctx.next_id("c")
-        formula = f"{operation}({', '.join(f'{k}={v.model_dump()}' for k, v in operands.items())})"
+        formula = f"{operation}({', '.join(f'{o.name}={o.model_dump(exclude={'name'}, exclude_none=True)}' for o in operands)})"
         ctx.evidence[cid] = Evidence(source_type="calculation", source_id=cid, description=operation,
                                      content={"result": result, "formula": formula,
-                                              "inputs": {k: v.model_dump() for k, v in operands.items()}},
+                                              "inputs": [o.model_dump(exclude_none=True) for o in operands]},
                                      execution_status="success")
         ctx.emit("tool", {"name": "calculate", "summary": operation})
         return _dump({"evidence_id": cid, "result": result, "formula": formula})

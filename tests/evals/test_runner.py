@@ -139,3 +139,17 @@ def test_system_exit_in_pipeline_is_recorded():
     ds = load_dataset(MINI_VALID)
     rep = run_eval(ds, ExitPipeline())
     assert all(s.error == "SystemExit: 3" for s in rep.scores)
+
+
+class SelfTimedPipeline:
+    name = "selftimed"
+
+    def answer(self, question, *, as_of, history=()):
+        time.sleep(0.2)
+        return PipelineResult(route="rag", status="supported", latency_s=0.01)
+
+
+def test_runner_prefers_pipeline_reported_latency():
+    ds = load_dataset(MINI_VALID)
+    rep = run_eval(ds, SelfTimedPipeline(), case_ids={"doc-001"})
+    assert rep.scores[0].latency_s == 0.01

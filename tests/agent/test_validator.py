@@ -69,7 +69,7 @@ def test_document_numbers_count():
 
 
 def test_question_numbers_and_years_are_exempt():
-    a = answer(answer_text="In 2026, on day 11, sales were 10,439 MT; you asked about 777.", evidence_refs=["q1"])
+    a = answer(answer_text="In 2026, on 11 October, sales were 10,439 MT; you asked about 777.", evidence_refs=["q1"])
     assert check(a, question="sales 777?") == []
 
 
@@ -96,7 +96,7 @@ def test_table_columns_must_exist():
 
 def test_zero_row_evidence_cannot_support_zero():
     a = answer(answer_text="Sales were 0 MT.", evidence_refs=["q2"])
-    assert any("no successful evidence" in x for x in check(a))
+    assert any("no successful" in x for x in check(a))
 
 
 def test_unknown_entity_flagged():
@@ -132,3 +132,43 @@ def test_strip_unverified_downgrades_to_partial():
 
 def test_dash_between_numbers_is_not_a_sign():
     assert extract_numbers("55%-60%, 500-600 MMscfd, (-3.5)") == [55.0, 60.0, 500.0, 600.0, -3.5]
+
+
+# ---- final-review fixes -----------------------------------------------------------------------
+
+def test_unverified_numbers_in_every_visible_field_are_flagged():
+    for extra in [
+        {"blocks": [{"type": "text", "markdown": "Sales were 99,999 MT"}]},
+        {"blocks": [{"type": "chart", "chart": "bar", "x": "org", "y": ["total"], "evidence_ref": "q1", "title": "Up 48.3% vs 7,777"}]},
+        {"blocks": [{"type": "metric_card", "label": "vs 8,888 last year", "value": 10439.0, "evidence_ref": "q1"}]},
+        {"limitations": ["Expected 55,555 MT"]},
+    ]:
+        assert check(answer(**extra)), extra
+
+
+def test_strip_removes_text_blocks_and_limitations_with_unverified_numbers():
+    a = answer(blocks=[{"type": "text", "markdown": "Sales were 99,999 MT"}], limitations=["Expected 55,555 MT", "Data ends 2026-10-11."])
+    s = strip_unverified(a, {99999.0, 55555.0})
+    assert s.blocks == [] and s.limitations == ["Data ends 2026-10-11.", "Some figures could not be verified and were removed."]
+
+
+def test_only_real_years_and_dates_are_exempt():
+    assert check(answer(answer_text="Supply was 2,050 MMCFD."))
+    assert check(answer(answer_text="Supply was 2050 MMCFD."))
+    assert check(answer(answer_text="25 fields produced gas."))
+    assert check(answer(answer_text="On 2026-10-11 (FY 2025-26), sales were 10,439 MT, as of 11 October 2026.")) == []
+
+
+def test_row_count_backs_counts():
+    assert check(answer(answer_text="2 companies reported: 10,439 MT and 8,800.5 MT.")) == []
+
+
+def test_zero_backed_only_by_entity_and_empty_sql_is_flagged():
+    ev = dict(EVIDENCE, e1=Evidence(source_type="entity", source_id="e1", description="x", content=[], execution_status="success"))
+    a = answer(answer_text="Sales were 0 MT.", evidence_refs=["e1", "q2"])
+    assert validate_answer(a, ev, RESULTS, KB, Q)
+
+
+def test_scale_words():
+    assert extract_numbers("প্রায় ১৪ লাখ MT, 1.5 million tons, 2 crore, ৩ হাজার") == [1400000.0, 1500000.0, 20000000.0, 3000.0]
+    assert check(answer(answer_text="প্রায় ২০ লাখ MT")) != []

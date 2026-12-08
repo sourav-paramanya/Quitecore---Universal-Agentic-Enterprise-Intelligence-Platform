@@ -99,3 +99,45 @@ def test_bangla_question_fallback_is_in_bangla(make_assistant):
     a, _ = make_assistant([ai(content="x"), ai(content="y"), ai(content="z")])
     r = a.ask("c1", "গতকাল বিক্রি কত?", as_of=AS_OF)
     assert r.answer.language == "bn"
+
+
+# ---- final-review fixes -----------------------------------------------------------------------
+
+def test_forced_call_ends_with_a_user_message(make_assistant):
+    from langchain_core.messages import HumanMessage
+
+    a, model = make_assistant([ai(content="a"), ai(content="b"), ai(content="c")])
+    a.ask("c1", "Sales?", as_of=AS_OF)
+    assert isinstance(model.calls[2][-1], HumanMessage)
+
+
+def test_clarification_with_invented_figure_is_cleaned(make_assistant):
+    q = "Titas sold 12,345 MT yesterday. Did you mean Titas Gas or the Titas field?"
+    a, _ = make_assistant([ai(tc("ask_clarification", {"question": q, "options": ["Titas Gas", "Titas field"]}, 1))])
+    r = a.ask("c1", "Titas er bikri?", as_of=AS_OF)
+    assert "12,345" not in r.answer.answer_text and "Titas Gas" in r.answer.answer_text
+
+
+def test_cancelled_ask_does_not_save_a_turn(make_assistant, tmp_path):
+    import threading
+
+    import pytest
+
+    from app.agent.graph import AskCancelled
+
+    db = tmp_path / "c.sqlite"
+    cancel = threading.Event()
+    cancel.set()
+    a1, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))], db_path=db)
+    with pytest.raises(AskCancelled):
+        a1.ask("conv", "first question", as_of=AS_OF, cancel=cancel)
+    a2, model2 = make_assistant([ai(tc("ask_clarification", {"question": "Which?"}, 1))], db_path=db)
+    a2.ask("conv", "second", as_of=AS_OF)
+    assert "Previous turns" not in model2.calls[0][1].content
+
+
+def test_sql_not_run_after_deadline(make_assistant):
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "y"}, 2)),
+                           ai(submit(3, "Padma sold 100 MT."))], agent_timeout_sec=0)
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert not any(e.execution_status == "success" for e in r.evidence.values() if e.source_type == "sql")

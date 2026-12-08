@@ -35,4 +35,5 @@ class AssistantPipeline:
             llm_calls=reply.llm_calls,
             input_tokens=reply.usage["input_tokens"],
             output_tokens=reply.usage["output_tokens"],
+            latency_s=reply.latency_ms / 1000,  # the scored (last) turn only, not replayed history
         )

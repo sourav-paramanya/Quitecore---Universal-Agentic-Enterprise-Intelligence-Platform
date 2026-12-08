@@ -83,6 +83,7 @@ class PipelineResult(_Model):
     llm_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    latency_s: float | None = None  # set by pipelines that time the scored turn themselves (e.g. after history)
 
 
 class GoldenEntry(_Model):

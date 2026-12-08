@@ -15,6 +15,21 @@ _WRITE_NODES = (
     exp.Command,
 )
 
+# Functions that read server files, signal or terminate other sessions, change settings, sleep, or reach other
+# databases. A read-only transaction does not stop them, and the configured login may be a superuser.
+_DENIED_FUNCTION_PREFIXES = (
+    "pg_read_", "pg_ls_", "pg_stat_file", "pg_terminate_backend", "pg_cancel_backend", "pg_reload_conf",
+    "pg_rotate_logfile", "pg_promote", "pg_file_", "pg_logdir_ls", "pg_sleep", "pg_advisory", "pg_try_advisory",
+    "set_config", "lo_", "dblink", "query_to_xml", "pg_switch_wal", "pg_create_", "pg_drop_", "pg_replication_",
+)
+
+
+def _function_names(stmt: exp.Expression) -> list[str]:
+    names = []
+    for node in stmt.find_all(exp.Func):
+        names.append((node.name if isinstance(node, exp.Anonymous) else node.sql_name()).lower())
+    return names
+
 
 def select_sql_problem(sql: str, known_tables: frozenset[str] | None = None) -> str | None:
     """Return why `sql` is not a single read-only SELECT over known tables, or None if it is."""
@@ -30,6 +45,9 @@ def select_sql_problem(sql: str, known_tables: frozenset[str] | None = None) -> 
     for node in stmt.walk():
         if isinstance(node, _WRITE_NODES):
             return f"write operation {type(node).__name__} is not allowed"
+    for name in _function_names(stmt):
+        if name.startswith(_DENIED_FUNCTION_PREFIXES):
+            return f"function {name} is not allowed"
     if known_tables is not None:
         cte_names = {cte.alias_or_name.lower() for cte in stmt.find_all(exp.CTE)}
         known = {t.lower() for t in known_tables}

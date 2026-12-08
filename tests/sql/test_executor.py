@@ -79,3 +79,16 @@ def test_run_select_on_postgres():
     r = run_select(make_readonly_engine(uri), "SELECT COUNT(*) FROM organization_info",
                    known_tables=frozenset({"organization_info"}), timeout_s=5, max_rows=10)
     assert r.rows[0][0] == 33
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT pg_read_file('postgresql.conf') FROM oil_sale",
+    "SELECT pg_terminate_backend(1) FROM oil_sale",
+    "SELECT set_config('x', 'y', false) FROM oil_sale",
+    "SELECT pg_sleep(100) FROM oil_sale",
+    "SELECT dblink_exec('x') FROM oil_sale",
+    "SELECT lo_import('/etc/passwd') FROM oil_sale",
+])
+def test_privileged_functions_rejected(sqlite_engine, sql):
+    with pytest.raises(SqlRejected, match="not allowed"):
+        run(sqlite_engine, sql)

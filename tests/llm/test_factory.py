@@ -41,3 +41,11 @@ def test_openai_compatible_passes_base_url():
 def test_factory_rejects_empty_model():
     with pytest.raises(ValueError, match="FAST_LLM_MODEL is not set"):
         make_chat_model(settings(llm_provider="openai", fast_llm_model=""), "fast")
+
+
+@pytest.mark.parametrize("provider", ["openai", "anthropic", "google_genai"])
+def test_factory_sets_timeout_and_retries(provider):
+    m = make_chat_model(settings(llm_provider=provider, agent_timeout_sec=60), "fast")
+    assert m.max_retries == 1
+    timeout = getattr(m, "request_timeout", None) or getattr(m, "default_request_timeout", None) or getattr(m, "timeout", None)
+    assert timeout == 60

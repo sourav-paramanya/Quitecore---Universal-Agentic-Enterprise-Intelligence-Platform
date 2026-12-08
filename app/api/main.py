@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
-from app.agent.graph import Assistant
+from app.agent.graph import AskCancelled, Assistant
 from app.core.config import Settings, get_settings
 
 log = logging.getLogger("quitecore.api")
@@ -64,12 +64,16 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         def on_event(kind: str, data: dict) -> None:
             loop.call_soon_threadsafe(queue.put_nowait, (kind, data))
 
+        cancel = threading.Event()
+
         def work() -> None:
-            get_assistant().ask(req.conversation_id, req.message, on_event=on_event)
+            get_assistant().ask(req.conversation_id, req.message, on_event=on_event, cancel=cancel)
 
         async def run() -> None:
             try:
                 await asyncio.to_thread(work)
+            except AskCancelled:
+                log.info("chat cancelled by client disconnect")
             except Exception:
                 log.exception("chat failed")
                 queue.put_nowait(("error", {"message": FAILURE}))
@@ -83,6 +87,8 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
                     kind, data = item
                     yield {"event": kind, "data": json.dumps(data, ensure_ascii=False, default=str)}
             finally:
+                if not task.done():
+                    cancel.set()  # client went away: stop the agent at its next step; no turn is saved
                 await task
 
         return EventSourceResponse(events())

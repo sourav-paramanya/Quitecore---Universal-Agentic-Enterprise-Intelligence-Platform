@@ -87,8 +87,8 @@ def test_run_sql_budget_exhausted(ctx):
 def test_calculate_from_sql_cells(ctx):
     call(ctx, "run_sql", sql="SELECT org_id, sale FROM oil_sale ORDER BY org_id", purpose="x")
     r = call(ctx, "calculate", operation="percentage_change",
-             operands={"old": {"evidence_id": "q1", "row": 1, "column": "sale"},
-                       "new": {"evidence_id": "q1", "row": 0, "column": "sale"}})
+             operands=[{"name": "old", "evidence_id": "q1", "row": 1, "column": "sale"},
+                       {"name": "new", "evidence_id": "q1", "row": 0, "column": "sale"}])
     assert r["evidence_id"] == "c1" and r["result"] == pytest.approx(100.0)
     assert "percentage_change" in r["formula"]
     assert ctx.evidence["c1"].source_type == "calculation"
@@ -96,7 +96,7 @@ def test_calculate_from_sql_cells(ctx):
 
 def test_calculate_whole_column_sum(ctx):
     call(ctx, "run_sql", sql="SELECT sale FROM oil_sale", purpose="x")
-    r = call(ctx, "calculate", operation="sum", operands={"values": {"evidence_id": "q1", "column": "sale"}})
+    r = call(ctx, "calculate", operation="sum", operands=[{"name": "values", "evidence_id": "q1", "column": "sale"}])
     assert r["result"] == 225.0
 
 
@@ -105,24 +105,24 @@ def test_calculate_with_document_value(ctx):
     did = hits["hits"][0]["evidence_id"]
     call(ctx, "run_sql", sql="SELECT sale FROM oil_sale WHERE org_id = 23", purpose="x")
     r = call(ctx, "calculate", operation="share",
-             operands={"part": {"evidence_id": "q1", "row": 0, "column": "sale"}, "total": {"evidence_id": did, "value": 500}})
+             operands=[{"name": "part", "evidence_id": "q1", "row": 0, "column": "sale"}, {"name": "total", "evidence_id": did, "value": 500}])
     assert r["result"] == pytest.approx(20.0)
 
 
 def test_calculate_rejects_value_not_in_document(ctx):
     did = call(ctx, "search_documents", query="SLNG", k=1)["hits"][0]["evidence_id"]
-    r = call(ctx, "calculate", operation="sum", operands={"values": {"evidence_id": did, "value": 777}})
+    r = call(ctx, "calculate", operation="sum", operands=[{"name": "values", "evidence_id": did, "value": 777}])
     assert "error" in r
 
 
 def test_calculate_rank_column(ctx):
     call(ctx, "run_sql", sql="SELECT org_id, sale FROM oil_sale", purpose="x")
-    r = call(ctx, "calculate", operation="rank", operands={"rows": {"evidence_id": "q1", "column": "sale"}})
+    r = call(ctx, "calculate", operation="rank", operands=[{"name": "rows", "evidence_id": "q1", "column": "sale"}])
     assert [(row["org_id"], row["rank"]) for row in r["result"]] == [(23, 1), (25, 2), (24, 3)]
 
 
 def test_calculate_unknown_operation(ctx):
-    assert "error" in call(ctx, "calculate", operation="magic", operands={})
+    assert "error" in call(ctx, "calculate", operation="magic", operands=[])
 
 
 def test_search_documents_returns_citations(ctx):
@@ -145,3 +145,21 @@ def test_resolve_entities_tool(ctx):
 
 def test_get_schema_tool(ctx):
     assert "oil_sale" in call(ctx, "get_schema", tables=["oil_sale"])["tables"]
+
+
+def test_calculate_operand_needs_exactly_one_shape(ctx):
+    call(ctx, "run_sql", sql="SELECT sale FROM oil_sale", purpose="x")
+    r = call(ctx, "calculate", operation="sum", operands=[{"name": "values", "evidence_id": "q1"}])
+    assert "error" in r
+
+
+def test_calculate_schema_is_flat_for_all_providers():
+    from app.agent.tools import CalcArgs
+    schema = CalcArgs.model_json_schema()
+    assert "anyOf" not in str(schema["properties"]["operands"]) and "oneOf" not in str(schema)
+
+
+def test_run_sql_refused_after_deadline(ctx):
+    ctx.budget.deadline = 0.0
+    r = call(ctx, "run_sql", sql="SELECT sale FROM oil_sale", purpose="x")
+    assert r == {"error": "time limit reached; answer from the evidence you have"} and ctx.budget.sql_calls == 0

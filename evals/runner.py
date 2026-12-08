@@ -83,7 +83,10 @@ def _run_case(case: EvalCase, pipeline: Pipeline, expected_numbers: list[float],
     if "error" in outcome:
         e = outcome["error"]
         return error_score(case, f"{type(e).__name__}: {e}", latency)
-    return score_case(case, expected_numbers, outcome["result"], latency, budgets)
+    result = outcome["result"]
+    if result.latency_s is not None:
+        latency = result.latency_s
+    return score_case(case, expected_numbers, result, latency, budgets)
 
 
 def _with_golden_check(ds: Dataset, case: EvalCase, score: CaseScore) -> CaseScore:

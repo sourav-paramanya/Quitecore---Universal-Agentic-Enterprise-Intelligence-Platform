@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import sqlite3
+import threading
 import time
 from datetime import date
 from typing import Any, Callable, TypedDict
@@ -22,7 +23,7 @@ from pydantic import BaseModel, ValidationError
 from app.agent.models import Budget, Evidence, FinalAnswer, Table
 from app.agent.prompt import MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
-from app.agent.validator import strip_unverified, unverified_numbers, validate_answer
+from app.agent.validator import strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer
 from app.core.config import Settings
 from app.knowledge.entity_resolver import entity_hints
 from app.knowledge.structured_kb import KnowledgeBase
@@ -34,6 +35,10 @@ NUDGE = "Finish now by calling submit_answer (or ask_clarification). Do not repl
 FORCED = "The limits are reached. Call submit_answer now with what the evidence supports."
 _BN = re.compile(r"[ঀ-৿]")
 FALLBACK_ROWS = 50
+
+
+class AskCancelled(Exception):
+    """The caller cancelled the question (e.g. the client disconnected); no turn is saved."""
 
 
 class AssistantReply(BaseModel):
@@ -52,6 +57,7 @@ class _State(TypedDict, total=False):
     repair_used: bool
     nudged: bool
     forced: bool
+    forced_notice: bool
     stop_reason: str | None
 
 
@@ -91,7 +97,8 @@ class Assistant:
     # ---------------------------------------------------------------------------------------------
 
     def ask(self, conversation_id: str, message: str, *, as_of: date | None = None,
-            on_event: Callable[[str, dict], None] | None = None) -> AssistantReply:
+            on_event: Callable[[str, dict], None] | None = None,
+            cancel: threading.Event | None = None) -> AssistantReply:
         started = time.monotonic()
         as_of = as_of or date.today()
         s = self.settings
@@ -105,10 +112,10 @@ class Assistant:
         language = _answer_language(message, self.kb)
         emit("progress", {"message": "প্রশ্নটি বিশ্লেষণ করা হচ্ছে" if language == "bn" else "Analysing the question"})
 
-        graph = self._build_graph(ctx, usage, as_of, language)
+        graph = self._build_graph(ctx, usage, as_of, language, cancel)
         out = graph.invoke(
             {"question": message, "messages": [], "answer": None, "repair_used": False, "nudged": False,
-             "forced": False, "stop_reason": None},
+             "forced": False, "forced_notice": False, "stop_reason": None},
             config={"configurable": {"thread_id": conversation_id}, "recursion_limit": 100},
         )
         answer = FinalAnswer.model_validate(out["answer"])
@@ -130,7 +137,8 @@ class Assistant:
 
     # ---------------------------------------------------------------------------------------------
 
-    def _build_graph(self, ctx: ToolContext, usage: dict[str, int], as_of: date, language: str):
+    def _build_graph(self, ctx: ToolContext, usage: dict[str, int], as_of: date, language: str,
+                     cancel: threading.Event | None = None):
         tools = build_tools(ctx)
         by_name = {t.name: t for t in tools}
         submit_only = [by_name["submit_answer"]]
@@ -141,22 +149,29 @@ class Assistant:
             user = build_user_turn(state["question"], entity_hints(state["question"], kb), turns)
             return {"messages": [SystemMessage(build_system_prompt(kb, as_of)), HumanMessage(user)]}
 
+        def check_cancel() -> None:
+            if cancel is not None and cancel.is_set():
+                raise AskCancelled()
+
         def agent(state: _State) -> dict:
+            check_cancel()
             forced = state.get("forced", False)
             stop = state.get("stop_reason")
             if not forced:
                 stop = ctx.budget.exhausted(time.monotonic())
                 forced = stop is not None
             messages = list(state["messages"])
-            if forced and not state.get("forced", False):
-                messages.append(HumanMessage(FORCED))
+            notice = state.get("forced_notice", False)
+            if forced and not notice:
+                messages.append(HumanMessage(FORCED))  # never send a conversation that ends with the assistant
+                notice = True
             reply = self.model.bind_tools(submit_only if forced else tools).invoke(messages)
             ctx.budget.turns += 1
             meta = getattr(reply, "usage_metadata", None) or {}
             ctx.budget.input_tokens += int(meta.get("input_tokens", 0))
             usage["input_tokens"] += int(meta.get("input_tokens", 0))
             usage["output_tokens"] += int(meta.get("output_tokens", 0))
-            return {"messages": [*messages, reply], "forced": forced, "stop_reason": stop}
+            return {"messages": [*messages, reply], "forced": forced, "forced_notice": notice, "stop_reason": stop}
 
         def after_agent(state: _State) -> str:
             last = state["messages"][-1]
@@ -173,6 +188,7 @@ class Assistant:
             return "nudge" if not state.get("nudged") else "force"
 
         def run_tools(state: _State) -> dict:
+            check_cancel()
             last: AIMessage = state["messages"][-1]
             msgs = list(state["messages"])
             for call in last.tool_calls:
@@ -228,8 +244,14 @@ class Assistant:
 
         def clarify(state: _State) -> dict:
             call = next(c for c in state["messages"][-1].tool_calls if c["name"] == "ask_clarification")
-            options = call["args"].get("options") or []
+            question = state["question"]
             text = call["args"].get("question", "")
+            options = [o for o in call["args"].get("options") or [] if not unverified_in_text(o, question)]
+            bad = unverified_in_text(text, question)
+            if bad:  # a clarification cites no evidence, so it may not state figures (spec §4.5 rule 4)
+                text = strip_sentences(text, bad)
+            if not text.strip():
+                text = "আপনার প্রশ্নটি একটু স্পষ্ট করে বলবেন?" if language == "bn" else "Could you clarify your question?"
             if options:
                 text += "\n" + "\n".join(f"- {o}" for o in options)
             ans = FinalAnswer(route="clarification", execution_mode=None, status="ambiguous", language=language,

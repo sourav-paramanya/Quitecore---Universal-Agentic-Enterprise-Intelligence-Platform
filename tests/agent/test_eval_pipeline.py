@@ -28,3 +28,9 @@ def test_assistant_pipeline_replays_history(make_assistant):
     r = AssistantPipeline(a).answer("ar Jamuna er?", as_of=AS_OF, history=["Padma er bikri koto?"])
     assert r.status == "ambiguous" and r.llm_calls == 1
     assert "Padma er bikri koto?" in model.calls[2][1].content
+
+
+def test_pipeline_reports_last_turn_latency(make_assistant):
+    a, _ = make_assistant([ai(tc("ask_clarification", {"question": "Which?"}, 1))])
+    r = AssistantPipeline(a).answer("x?", as_of=AS_OF)
+    assert r.latency_s is not None and r.latency_s >= 0
