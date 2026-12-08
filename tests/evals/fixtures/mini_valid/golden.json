@@ -1,0 +1,10 @@
+{
+  "oil-001": {
+    "sql_sha256": "6b43909138260ddcfda0ddf14ebb91865c361a7d8df46ba3da586c2944e9559e",
+    "values": [
+      1234.5
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-08T10:00:00"
+  }
+}
