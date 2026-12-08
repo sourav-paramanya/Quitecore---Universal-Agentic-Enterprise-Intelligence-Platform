@@ -224,3 +224,5 @@ __marimo__/
 
 # Evaluation run reports
 evals/reports/
+data/chroma/
+data/app_state.sqlite

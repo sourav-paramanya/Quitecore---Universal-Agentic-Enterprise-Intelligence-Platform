@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     docs_source_dir: Path = Path("data/docs")
     chroma_persist_dir: Path = Path("data/chroma")
     vector_collection_name: str = "emrd_docs"
-    embedding_model: str = "BAAI/bge-m3"
+    embedding_model: str = "intfloat/multilingual-e5-large"
     chunk_size_chars: int = 1200
     chunk_overlap_chars: int = 200
 
