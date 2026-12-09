@@ -113,7 +113,8 @@ cp .env.example .env
 # 3. Index the documents in data/docs (once, and again whenever documents change)
 python -m app.ingest ingest
 
-# 4. Run the API, then open http://127.0.0.1:8000/ for the demo page (http://127.0.0.1:8000/docs for the API docs)
+# 4. Run the API, then open http://127.0.0.1:8000/ for the demo chat (http://127.0.0.1:8000/docs for the API docs).
+#    Open that address, not the HTML file and not http://0.0.0.0:8000 (unreachable on Windows).
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 # or, with APP_HOST / APP_PORT from .env:  python -m app
 ```

@@ -86,6 +86,9 @@ const SAMPLES = ["Padma oil er gotokal er total tel bikri koto?", "পেট্�
                  "Compare Padma and Jamuna sales in September 2026."];
 const ID = /^[\w.@-]{1,128}$/;
 let session = store.get("session") || newId(), busy = null;
+const SERVER_URL = "http://127.0.0.1:8000/";
+// The page only works when the backend serves it: opened as a file or via 0.0.0.0, every request fails.
+const wrongPlace = !location.protocol.startsWith("http") || location.hostname === "0.0.0.0";
 
 function newId() { const id = "s-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); store.set("session", id); return id; }
 function user() { const u = $("user").value.trim(); return ID.test(u) ? u : "demo-user"; }
@@ -201,7 +204,8 @@ async function send(text) {
     }
     if (!done) bubble.innerHTML = `<span class="error">The connection closed before an answer arrived.</span>`;
   } catch (err) {
-    bubble.innerHTML = `<span class="error">${err.name === "AbortError" ? "Stopped." : esc("Could not reach the server: " + err.message)}</span>`;
+    bubble.innerHTML = `<span class="error">${err.name === "AbortError" ? "Stopped." : esc("Could not reach the server (" + err.message +
+      "). Is it running (uvicorn app.main:app --port 8000)? Open the page at " + SERVER_URL + " — not the HTML file and not 0.0.0.0.")}</span>`;
   } finally {
     busy = null;
     setBusy(false);
@@ -232,7 +236,13 @@ $("q").addEventListener("input", grow);
 $("q").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); }
 });
-loadHistory();
+if (wrongPlace) {
+  $("log").innerHTML = `<div class="empty error">This page must be opened from the running server:<br>
+    <b>${esc(SERVER_URL)}</b> (or http://localhost:8000/).<br>Start it with: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload</div>`;
+  $("send").disabled = true;
+} else {
+  loadHistory();
+}
 $("q").focus();
 }
 </script>
