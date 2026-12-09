@@ -145,6 +145,17 @@ RATE_LIMIT_BACKOFF = (2.0, 5.0, 10.0)  # seconds before each retry of a rate-lim
 COVERAGE_TTL_SEC = 300  # how long a table's latest data date is reused
 
 
+def _no_data_answer(bundle: Any, newest: date, language: str) -> FinalAnswer:
+    """The period asked about is after the latest data: say so plainly, in the question's language."""
+    asked = ", ".join(dict.fromkeys(p.label for p in bundle.periods))
+    if language == "bn":
+        text = f"{asked} সময়ের কোনো data পাওয়া যায়নি। সর্বশেষ data আছে {newest.isoformat()} পর্যন্ত।"
+    else:
+        text = f"No data is available for {asked}. The latest data is up to {newest.isoformat()}."
+    return FinalAnswer(route="sql_analytics", execution_mode="single", status="not_found", language=language,
+                       answer_text=text, interpreted_query=f"{bundle.metrics[0].name} for {asked}")
+
+
 def _is_rate_limit(err: BaseException) -> bool:
     """The provider said "too many requests" (HTTP 429) — worth waiting and retrying; other errors are not."""
     return ("RateLimit" in type(err).__name__ or getattr(err, "status_code", None) == 429
@@ -372,10 +383,19 @@ class Assistant:
             turns = [Turn.model_validate(t) for t in state.get("turns", [])]
             bundle = understand(state["question"], kb, as_of, history=[t.user for t in turns])
             user = build_user_turn(state["question"], bundle, turns)
-            coverage = render_coverage(self._latest_dates([m.table for m in bundle.metrics]))
+            latest = self._latest_dates([m.table for m in bundle.metrics])
+            coverage = render_coverage(latest)
             if coverage:
                 user += "\n\n" + coverage
-            return {"messages": [SystemMessage(build_system_prompt(kb, as_of)), HumanMessage(user)]}
+            messages = [SystemMessage(build_system_prompt(kb, as_of)), HumanMessage(user)]
+            # guardrail (owner: "if yesterday's data is not there, just say so"): every period asked about starts
+            # after the latest data of every table that could answer it, so no query can find anything
+            tables = {m.table for m in bundle.metrics}
+            if bundle.periods and tables and tables <= latest.keys():
+                newest = max(latest[t] for t in tables)
+                if all(p.start > newest for p in bundle.periods):
+                    return {"messages": messages, "answer": _no_data_answer(bundle, newest, language).model_dump()}
+            return {"messages": messages}
 
         def check_cancel() -> None:
             if cancel is not None and cancel.is_set():
@@ -575,7 +595,7 @@ class Assistant:
                          ("finalize", finalize)]:
             g.add_node(name, fn)
         g.add_edge(START, "prepare")
-        g.add_edge("prepare", "agent")
+        g.add_conditional_edges("prepare", lambda st: "finalize" if st.get("answer") else "agent", ["finalize", "agent"])
         g.add_conditional_edges("agent", after_agent, ["validate", "clarify", "fallback", "tools", "nudge", "force"])
         g.add_edge("tools", "agent")
         g.add_edge("nudge", "agent")
