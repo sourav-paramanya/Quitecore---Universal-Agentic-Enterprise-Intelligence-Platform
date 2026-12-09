@@ -6,6 +6,8 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    source_agreement: differ
+    limitation_mentions: [Sources differ]
     mentions: [{type: organization, id: 30}]
     periods: [{start: 2026-09-01, end: 2026-10-01}]
     metrics: [gas_supply]
@@ -38,6 +40,7 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    source_agreement: none
     mentions: [{type: organization, id: 31}]
     periods: [{start: 2026-09-01, end: 2026-10-01}]
     route: hybrid
@@ -69,6 +72,7 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    source_agreement: none
     mentions: [{type: organization, id: 32}]
     periods: [{start: 2026-09-01, end: 2026-10-01}]
     metrics: [gas_supply]
@@ -99,6 +103,7 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    source_agreement: agree
     mentions: [{type: organization, id: 13}]
     periods: [{start: 2026-09-01, end: 2026-10-01}]
     metrics: [gas_distribution_daily]
@@ -157,6 +162,7 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    source_agreement: none
     mentions: [{type: gas_cat, id: LNG}]
     periods: [{start: 2026-09-01, end: 2026-10-01}]
     metrics: [gas_supply]
@@ -318,3 +324,81 @@
     - filename: Energy and Mineral Resources Division.pdf
       page: 5
   notes: rate
+
+- id: hy-011
+  question: "The report says Chevron supplies 55-60% of domestic gas. What was its share in August 2026?"
+  language: en
+  category: hybrid
+  as_of: 2026-10-12
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    source_agreement: differ
+    limitation_mentions: [Sources differ]
+    entities: [{type: organization, id: 30}]
+    mentions: [{type: organization, id: 30}]
+    periods: [{start: 2026-08-01, end: 2026-09-01}]
+    metrics: [gas_supply]
+    tables: [gas_production]
+    values: [55, 60]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 9}]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0))),
+      d AS (SELECT report_date::date AS d, SUM(CASE WHEN org_id = 30 THEN production ELSE 0 END) AS chevron,
+        SUM(production) AS domestic FROM p WHERE production_type = 'gas' AND gas_cat IN ('NOC', 'IOC') AND report_date >= '2026-08-01' AND report_date < '2026-09-01' GROUP BY 1)
+      SELECT AVG(chevron), AVG(domestic), ROUND((AVG(chevron) / AVG(domestic) * 100)::numeric, 1) FROM d
+  notes: "Same measure (share of domestic supply): a comparison; verdict set from the golden share at authoring."
+
+- id: hy-012
+  question: "তিতাস দেশের মোট গ্যাসের অর্ধেকের বেশি ব্যবহার করে বলে বলা হয় — আগস্ট ২০২৬-এর দৈনিক বিতরণে কি তা সত্য?"
+  language: bn
+  category: hybrid
+  as_of: 2026-10-12
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    source_agreement: agree
+    entities: [{type: organization, id: 13}]
+    mentions: [{type: gas_field, id: 14}, {type: organization, id: 13}]
+    periods: [{start: 2026-08-01, end: 2026-09-01}]
+    metrics: [gas_distribution_daily]
+    tables: [gas_distribution]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 6}]
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id)),
+      d AS (SELECT report_date::date AS d, SUM(CASE WHEN org_id = 13 THEN supply ELSE 0 END) AS titas, SUM(supply) AS total
+        FROM g WHERE report_date >= '2026-08-01' AND report_date < '2026-09-01' GROUP BY 1)
+      SELECT AVG(titas), AVG(total), ROUND((AVG(titas) / AVG(total) * 100)::numeric, 1) FROM d
+  notes: "Worded document figure ('more than half'); daily table covers Power, Fertilizer, Other only."
+
+- id: hy-013
+  question: "SLNG terminal er capacity koto, ar August 2026 e gore koto gas supply dise?"
+  language: banglish
+  category: hybrid
+  as_of: 2026-10-12
+  expected:
+    route: hybrid
+    execution_mode: multi
+    status: supported
+    source_agreement: none
+    entities: [{type: organization, id: 32}]
+    mentions: [{type: organization, id: 32}]
+    periods: [{start: 2026-08-01, end: 2026-09-01}]
+    metrics: [gas_supply]
+    tables: [gas_production]
+    values: [500]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    citations: [{filename: "Energy and Mineral Resources Division.pdf", page: 10}]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE id IN (SELECT MAX(id) FROM gas_production WHERE report_date >= '2024-07-01' GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(day_total) FROM (
+        SELECT report_date::date AS d, SUM(production) AS day_total
+        FROM p WHERE production_type = 'gas' AND org_id = 32 AND report_date >= '2026-08-01' AND report_date < '2026-09-01' GROUP BY 1) x
+  notes: "Capacity vs actual supply is context, not a comparison: no source comparison expected."

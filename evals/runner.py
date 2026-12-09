@@ -37,6 +37,8 @@ class OraclePipeline:
             entities=e.entities,
             citations=e.citations,
             investigation_started=e.execution_mode == "investigation",
+            source_agreements=[e.source_agreement] if e.source_agreement not in (None, "none") else [],
+            limitations=list(e.limitation_mentions),
             numbers=self._ds.expected_numbers(case),
             answer_text=" ".join(e.must_mention),
         )

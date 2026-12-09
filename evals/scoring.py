@@ -77,6 +77,18 @@ def _checks(case: EvalCase, expected_numbers: list[float], r: PipelineResult) ->
             )
         )
     checks.append(CheckResult(name="status", passed=r.status == e.status, detail=f"expected {e.status}, got {r.status}"))
+    if e.source_agreement is not None:
+        if e.source_agreement == "none":
+            ok = not r.source_agreements
+            detail = "" if ok else f"no comparison expected, got {r.source_agreements}"
+        else:
+            ok = e.source_agreement in r.source_agreements
+            detail = "" if ok else f"expected {e.source_agreement}, got {r.source_agreements}"
+        checks.append(CheckResult(name="source_agreement", passed=ok, detail=detail))
+    if e.limitation_mentions:
+        lim = normalize_text(" ".join(r.limitations))
+        absent = [m for m in e.limitation_mentions if normalize_text(m) not in lim]
+        checks.append(CheckResult(name="limitation_mentions", passed=not absent, detail=f"absent {absent}" if absent else ""))
     if e.execution_mode == "investigation":
         checks.append(CheckResult(name="investigation_tool", passed=r.investigation_started,
                                   detail="" if r.investigation_started else "start_investigation was not invoked"))

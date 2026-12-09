@@ -173,3 +173,23 @@ def test_investigation_tool_check_requires_actual_invocation():
 def test_no_investigation_check_for_other_modes():
     case = make_case()
     assert "investigation_tool" not in names(score_case(case, [], result_for(case), 1.0, B))
+
+
+# ---- Phase 5 ----
+
+def test_source_agreement_check():
+    case = make_case(source_agreement="differ")
+    assert check(score_case(case, [], result_for(case, source_agreements=["differ"]), 1.0, B), "source_agreement").passed
+    assert not check(score_case(case, [], result_for(case, source_agreements=["agree"]), 1.0, B), "source_agreement").passed
+    none_case = make_case(source_agreement="none")
+    assert check(score_case(none_case, [], result_for(none_case), 1.0, B), "source_agreement").passed
+    assert not check(score_case(none_case, [], result_for(none_case, source_agreements=["differ"]), 1.0, B), "source_agreement").passed
+    assert "source_agreement" not in names(score_case(make_case(), [], result_for(make_case()), 1.0, B))
+
+
+def test_limitation_mentions_checks_limitations_only():
+    case = make_case(limitation_mentions=["Sources differ"])
+    hit = result_for(case, limitations=["Sources differ: emrd.pdf p.9 gives 55-60 %"])
+    assert check(score_case(case, [], hit, 1.0, B), "limitation_mentions").passed
+    in_text_only = result_for(case, answer_text="Sources differ here")
+    assert not check(score_case(case, [], in_text_only, 1.0, B), "limitation_mentions").passed

@@ -37,5 +37,7 @@ class AssistantPipeline:
             output_tokens=reply.usage["output_tokens"],
             latency_s=reply.latency_ms / 1000,
             interpreted_query=a.interpreted_query,
-            investigation_started=reply.investigation_started,  # the scored (last) turn only, not replayed history
+            investigation_started=reply.investigation_started,
+            source_agreements=[c.verdict for c in a.source_comparisons if c.verdict],
+            limitations=list(a.limitations),  # the scored (last) turn only, not replayed history
         )

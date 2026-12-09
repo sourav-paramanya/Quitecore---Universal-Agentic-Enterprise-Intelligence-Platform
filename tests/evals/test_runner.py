@@ -173,3 +173,13 @@ def test_oracle_sets_investigation_started():
                                  "expected": {"route": "sql_analytics", "execution_mode": "investigation", "status": "partial", "values": [1.0]}})
     ds = Dataset(directory=Path("."), cases=[c], golden={})
     assert OraclePipeline(ds).answer("why?", as_of=c.as_of).investigation_started is True
+
+
+def test_oracle_supplies_verdicts_and_limitations():
+    from evals.schema import Dataset, EvalCase
+
+    c = EvalCase.model_validate({"id": "h", "question": "doc vs data?", "language": "en", "category": "hybrid", "as_of": "2026-10-12",
+                                 "expected": {"route": "hybrid", "status": "supported", "values": [1.0], "source_agreement": "differ",
+                                              "limitation_mentions": ["Sources differ"]}})
+    r = OraclePipeline(Dataset(directory=Path("."), cases=[c], golden={})).answer("doc vs data?", as_of=c.as_of)
+    assert r.source_agreements == ["differ"] and r.limitations == ["Sources differ"]

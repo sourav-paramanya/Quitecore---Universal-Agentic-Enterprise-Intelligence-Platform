@@ -64,6 +64,9 @@ class Expected(_Model):
     mentions: list[EntityRef] = []  # entities literally named in the question or its history (understanding eval)
     periods: list[ExpectedPeriod] = []
     metrics: list[str] = []
+    # Phase 5: the code verdict expected among the answer's source comparisons; "none" = no comparison may be declared
+    source_agreement: Literal["agree", "differ", "not_comparable", "none"] | None = None
+    limitation_mentions: list[str] = []  # phrases that must appear in the answer's limitations
 
 
 class EvalCase(_Model):
@@ -93,7 +96,9 @@ class PipelineResult(_Model):
     output_tokens: int = 0
     latency_s: float | None = None
     interpreted_query: str = ""
-    investigation_started: bool = False  # the investigation tool was actually invoked (not just claimed)  # set by pipelines that time the scored turn themselves (e.g. after history)
+    investigation_started: bool = False  # the investigation tool was actually invoked (not just claimed)
+    source_agreements: list[str] = []  # code verdicts of the answer's source comparisons
+    limitations: list[str] = []
 
 
 class GoldenEntry(_Model):

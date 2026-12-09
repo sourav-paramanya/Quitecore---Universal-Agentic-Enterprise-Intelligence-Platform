@@ -34,3 +34,12 @@ def test_pipeline_reports_last_turn_latency(make_assistant):
     a, _ = make_assistant([ai(tc("ask_clarification", {"question": "Which?"}, 1))])
     r = AssistantPipeline(a).answer("x?", as_of=AS_OF)
     assert r.latency_s is not None and r.latency_s >= 0
+
+
+def test_pipeline_maps_comparisons_and_limitations(make_assistant):
+    from test_graph import _hybrid_submit, _with_doc
+
+    a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
+                           ai(_hybrid_submit(3))])
+    r = AssistantPipeline(_with_doc(a)).answer("Report vs data?", as_of=AS_OF)
+    assert r.source_agreements == ["differ"] and any(l.startswith("Sources differ") for l in r.limitations)
