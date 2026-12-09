@@ -329,7 +329,7 @@ class Assistant:
                 return {"messages": _reply_to_calls(list(state["messages"]), last, text), "repair_used": True}
             if answer is None:
                 return {"answer": None, "stop_reason": "the answer could not be validated"}
-            bad = unverified_numbers(answer, ctx.evidence, ctx.results, state["question"])
+            bad = unverified_numbers(answer, ctx.evidence, ctx.results, state["question"], kb)
             cleaned = strip_unverified(answer, bad)
             cleaned = cleaned.model_copy(update={
                 "entities": [e for e in cleaned.entities if kb.has_entity(e.type, e.id)],

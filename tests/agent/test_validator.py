@@ -178,3 +178,37 @@ def test_magnitude_of_a_negative_change_is_accepted():
     ev = dict(EVIDENCE, c9=Evidence(source_type="calculation", source_id="c9", description="x", content={"result": -6.4}, execution_status="success"))
     a = answer(answer_text="Sales fell by 6.4% in September.", evidence_refs=["c9"])
     assert validate_answer(a, ev, RESULTS, KB, Q) == []
+
+
+# ---- stricter sign rule (owner decision after Phase 4) ----
+
+def _neg_ev(value=-20.0):
+    return dict(EVIDENCE, c9=Evidence(source_type="calculation", source_id="c9", description="x", content={"result": value}, execution_status="success"))
+
+
+def _check_c9(text, value=-20.0):
+    return validate_answer(answer(answer_text=text, evidence_refs=["c9"]), _neg_ev(value), RESULTS, KB, Q)
+
+
+def test_unsigned_magnitude_needs_a_decrease_word():
+    assert _check_c9("Sales fell by 20 MT.") == []
+    assert _check_c9("বিক্রি ২০ টন কমেছে।") == []
+    assert _check_c9("bikri 20 MT komeche") == []
+
+
+def test_unsigned_magnitude_without_decrease_word_is_flagged():
+    assert _check_c9("Sales changed by 20 MT.")
+    assert _check_c9("Sales rose by 20 MT.")
+    assert _check_c9("Sales increased by 20 MT.")
+
+
+def test_wrong_sign_is_flagged():
+    assert _check_c9("The change was +5 MT.", value=-5.0)
+    assert _check_c9("The change was -5 MT.", value=5.0)
+    assert _check_c9("The change was -20 MT.") == []
+
+
+def test_table_cells_need_the_signed_value():
+    blocks = [{"type": "table", "columns": ["total"], "rows": [[20.0]], "evidence_ref": "c9"}]
+    a = answer(answer_text="See the table.", evidence_refs=["c9"], blocks=blocks)
+    assert validate_answer(a, _neg_ev(), RESULTS, KB, Q)

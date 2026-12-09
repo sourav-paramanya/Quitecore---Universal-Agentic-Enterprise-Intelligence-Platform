@@ -9,6 +9,7 @@
 
 import json
 import re
+import unicodedata
 from typing import Any
 
 from app.agent.models import Chart, Citations, Evidence, FinalAnswer, MetricCard, Table, TextBlock, UIBlock
@@ -125,21 +126,47 @@ def _visible_texts(answer: FinalAnswer) -> list[str]:
     return [answer.answer_text, *answer.limitations, *(s for b in answer.blocks for s in _block_texts(b))]
 
 
-def _visible_values(answer: FinalAnswer, question: str) -> list[float]:
+CONTEXT_CHARS = 60  # how far around a number to look for a decrease word
+
+
+def _visible_items(answer: FinalAnswer, question: str) -> list[tuple[float, str]]:
+    """Every visible number with the text around it ('' for numeric cells and metric values)."""
     qn = extract_numbers(question)
-    values = [tok.value for text in _visible_texts(answer) for tok in _exempt_tokens(text, qn)]
+    items = [(tok.value, text[max(0, tok.start - CONTEXT_CHARS): tok.end + CONTEXT_CHARS])
+             for text in _visible_texts(answer) for tok in _exempt_tokens(text, qn)]
     for b in answer.blocks:
         if isinstance(b, MetricCard):
-            values.append(float(b.value))
+            items.append((float(b.value), ""))
         if isinstance(b, Table):
-            values += [float(c) for row in b.rows for c in row if isinstance(c, (int, float)) and not isinstance(c, bool)]
-    return values
+            items += [(float(c), "") for row in b.rows for c in row if isinstance(c, (int, float)) and not isinstance(c, bool)]
+    return items
 
 
-def unverified_numbers(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult], question: str) -> set[float]:
+def _visible_values(answer: FinalAnswer, question: str) -> list[float]:
+    return [v for v, _ in _visible_items(answer, question)]
+
+
+def _says_decrease(context: str, words: list[str]) -> bool:
+    low = unicodedata.normalize("NFC", context).casefold()
+    for w in words:
+        w = unicodedata.normalize("NFC", w).casefold()
+        if (re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", low) if w.isascii() else w in low):
+            return True
+    return False
+
+
+def _matches(value: float, context: str, pool: list[float], words: list[str]) -> bool:
+    if any(close(value, p) for p in pool):
+        return True
+    # "fell by 20" for a change of -20: the sign is in the words, so an unsigned magnitude may match a negative value
+    return value > 0 and _says_decrease(context, words) and any(p < 0 and close(value, -p) for p in pool)
+
+
+def unverified_numbers(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult], question: str,
+                       kb: KnowledgeBase | None = None) -> set[float]:
     pool = [n for eid in answer.evidence_refs for n in _evidence_numbers(eid, evidence, results)]
-    # a change is often written without its sign ("fell by 20" for -20), so magnitudes match too
-    return {v for v in _visible_values(answer, question) if not any(close(abs(v), abs(p)) for p in pool)}
+    words = kb.banglish.get("decrease_words", []) if kb is not None else []
+    return {v for v, ctx in _visible_items(answer, question) if not _matches(v, ctx, pool, words)}
 
 
 def unverified_in_text(text: str, question: str) -> set[float]:
@@ -154,7 +181,7 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
         if eid not in evidence:
             findings.append(f"evidence_refs names {eid}, which does not exist")
 
-    for v in sorted(unverified_numbers(answer, evidence, results, question)):
+    for v in sorted(unverified_numbers(answer, evidence, results, question, kb)):
         findings.append(f"the number {v:g} is not in any referenced evidence; take it from a tool result or remove it")
 
     for ent in answer.entities:
