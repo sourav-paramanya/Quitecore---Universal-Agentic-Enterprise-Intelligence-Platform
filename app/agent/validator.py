@@ -17,7 +17,7 @@ from app.agent.numbers import NumberToken, close, extract_numbers, find_numbers
 from app.knowledge.structured_kb import KnowledgeBase
 from app.sql.executor import QueryResult
 
-__all__ = ["block_numbers", "extract_numbers", "strip_unverified", "unverified_numbers", "validate_answer",
+__all__ = ["with_required_citations", "block_numbers", "extract_numbers", "strip_unverified", "unverified_numbers", "validate_answer",
            "unverified_in_text"]
 
 LIMITATION = "Some figures could not be verified and were removed."
@@ -174,6 +174,39 @@ def unverified_in_text(text: str, question: str) -> set[float]:
     return {t.value for t in _exempt_tokens(text, extract_numbers(question))}
 
 
+def _cited(answer: FinalAnswer) -> set[tuple[str, int | None]]:
+    return {(i.filename.casefold(), i.page) for b in answer.blocks if isinstance(b, Citations) for i in b.items}
+
+
+def _missing_citations(answer: FinalAnswer, evidence: dict[str, Evidence]) -> list[tuple[str, dict]]:
+    """Referenced document/glossary evidence whose source is not in any citations block."""
+    cited = _cited(answer)
+    out = []
+    for eid in answer.evidence_refs:
+        ev = evidence.get(eid)
+        if ev is None or ev.source_type not in ("document", "knowledge_db") or not ev.citation:
+            continue
+        fname, page = ev.citation.get("filename", "").casefold(), ev.citation.get("page")
+        if (fname, page) not in cited and not (page is None and any(f == fname for f, _ in cited)):
+            out.append((eid, ev.citation))
+    return out
+
+
+def with_required_citations(answer: FinalAnswer, evidence: dict[str, Evidence]) -> FinalAnswer:
+    """Add a citations block for referenced document/glossary evidence the answer did not cite (strip path)."""
+    missing = _missing_citations(answer, evidence)
+    if not missing:
+        return answer
+    items = [{"source": c.get("source", "document"), "filename": c["filename"], "page": c.get("page"),
+              "chunk_id": c.get("chunk_id")} for _, c in missing]
+    seen, unique = set(), []
+    for i in items:
+        if (i["filename"], i["page"]) not in seen:
+            seen.add((i["filename"], i["page"]))
+            unique.append(i)
+    return answer.model_copy(update={"blocks": [*answer.blocks, Citations(type="citations", items=unique)]})
+
+
 def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult],
                     kb: KnowledgeBase, question: str) -> list[str]:
     findings: list[str] = []
@@ -205,6 +238,10 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
                 findings.append(f"block {i} uses columns {missing} that {ref} does not have (has {res.columns})")
         if isinstance(b, MetricCard) and not any(close(b.value, p) for p in _evidence_numbers(ref, evidence, results)):
             findings.append(f"block {i} value {b.value:g} is not in {ref}")
+
+    for eid, cit in _missing_citations(answer, evidence):
+        page = f" p.{cit['page']}" if cit.get("page") else ""
+        findings.append(f"evidence {eid} ({cit.get('filename')}{page}) is used but not cited; add it to a citations block")
 
     from app.agent.comparisons import comparison_findings
 

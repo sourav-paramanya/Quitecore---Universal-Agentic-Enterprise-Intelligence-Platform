@@ -23,7 +23,9 @@ from pydantic import BaseModel, ValidationError
 from app.agent.models import Budget, CalculationEntry, Evidence, FinalAnswer, Table
 from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
-from app.agent.validator import strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer
+from app.agent.validator import (
+    strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer, with_required_citations,
+)
 from app.core.config import Settings
 from app.knowledge.understanding import understand
 from app.knowledge.structured_kb import KnowledgeBase
@@ -340,7 +342,7 @@ class Assistant:
                 "blocks": [b for b in cleaned.blocks if getattr(b, "evidence_ref", None) in (None, *ctx.evidence)],
                 "evidence_refs": [e for e in cleaned.evidence_refs if e in ctx.evidence],
             })
-            return {"answer": cleaned.model_dump()}
+            return {"answer": with_required_citations(cleaned, ctx.evidence).model_dump()}
 
         def after_validate(state: _State) -> str:
             if state.get("answer") is not None:

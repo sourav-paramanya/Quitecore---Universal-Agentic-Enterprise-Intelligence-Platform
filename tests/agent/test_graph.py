@@ -344,3 +344,12 @@ def test_capacity_question_declares_no_comparison(make_assistant):
                            ai(_hybrid_submit(3, comparisons=False))])
     r = _with_doc(a).ask("c1", "Capacity and supply?", as_of=AS_OF)
     assert r.answer.source_comparisons == [] and not any("Sources differ" in l for l in r.answer.limitations)
+
+
+def test_strip_path_adds_missing_citations(make_assistant):
+    bad = submit(2, "The document says about 120 MT. Also 9,999 MT.", refs=("d1",), route="rag", execution_mode=None, entities=[])
+    a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1)), ai(bad), ai({**bad, "id": "call_3"})])
+    r = _with_doc(a).ask("c1", "What does the report say?", as_of=AS_OF)
+    assert r.answer.status == "partial" and "9,999" not in r.answer.answer_text
+    items = [(i.filename, i.page) for b in r.answer.blocks if b.type == "citations" for i in b.items]
+    assert items == [("emrd.pdf", 8)]

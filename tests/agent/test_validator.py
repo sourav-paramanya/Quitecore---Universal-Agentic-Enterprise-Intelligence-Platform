@@ -1,6 +1,6 @@
 import pytest
 
-from app.agent.models import Evidence, FinalAnswer
+from app.agent.models import Citations, Evidence, FinalAnswer
 from app.agent.validator import block_numbers, extract_numbers, strip_unverified, unverified_numbers, validate_answer
 from app.knowledge.structured_kb import load_knowledge_base
 from app.sql.executor import QueryResult
@@ -212,3 +212,35 @@ def test_table_cells_need_the_signed_value():
     blocks = [{"type": "table", "columns": ["total"], "rows": [[20.0]], "evidence_ref": "c9"}]
     a = answer(answer_text="See the table.", evidence_refs=["c9"], blocks=blocks)
     assert validate_answer(a, _neg_ev(), RESULTS, KB, Q)
+
+
+# ---- Phase 5: citations required ----
+
+def _doc_ev():
+    return dict(EVIDENCE, g1=Evidence(source_type="knowledge_db", source_id="g1", description="glossary", content={"en": "x"},
+                                      execution_status="success", citation={"source": "knowledge_db", "filename": "glossary.json"}))
+
+
+def test_uncited_document_evidence_flagged():
+    a = answer(route="rag", answer_text="Chevron 55%-60%", evidence_refs=["d1"], entities=[])
+    ev = dict(EVIDENCE)
+    ev["d1"] = EVIDENCE["d1"].model_copy(update={"citation": {"source": "document", "filename": "emrd.pdf", "page": 9}})
+    assert any("not cited" in f for f in validate_answer(a, ev, RESULTS, KB, Q))
+    cited = a.model_copy(update={"blocks": [Citations(type="citations", items=[{"source": "document", "filename": "emrd.pdf", "page": 9}])]})
+    assert validate_answer(cited, ev, RESULTS, KB, Q) == []
+
+
+def test_glossary_citation_needs_filename_only():
+    a = answer(route="rag", answer_text="definition", evidence_refs=["g1"], entities=[],
+               blocks=[{"type": "citations", "items": [{"source": "knowledge_db", "filename": "glossary.json"}]}])
+    assert validate_answer(a, _doc_ev(), RESULTS, KB, Q) == []
+
+
+def test_with_required_citations_adds_missing():
+    from app.agent.validator import with_required_citations
+
+    ev = dict(EVIDENCE)
+    ev["d1"] = EVIDENCE["d1"].model_copy(update={"citation": {"source": "document", "filename": "emrd.pdf", "page": 9}})
+    a = with_required_citations(answer(route="rag", answer_text="x", evidence_refs=["d1"], entities=[]), ev)
+    items = [i for b in a.blocks if b.type == "citations" for i in b.items]
+    assert [(i.filename, i.page) for i in items] == [("emrd.pdf", 9)]
