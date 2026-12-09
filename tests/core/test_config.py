@@ -21,3 +21,15 @@ def test_new_settings_defaults():
 def test_investigation_settings_defaults():
     s = Settings(_env_file=None)
     assert (s.agent_inv_max_turns, s.agent_inv_max_sql, s.agent_inv_timeout_sec, s.agent_inv_max_input_tokens, s.agent_forced_min_sec) == (14, 12, 90, 120000, 10)
+
+
+def test_cors_origin_list_splits_and_strips():
+    s = Settings(_env_file=None, cors_origins=" http://a.test , ,http://b.test")
+    assert s.cors_origin_list == ["http://a.test", "http://b.test"]
+    assert Settings(_env_file=None).cors_origin_list == []
+
+
+def test_host_port_and_prices_default():
+    s = Settings(_env_file=None)
+    assert (s.app_host, s.app_port, s.log_level, s.fast_price_in_per_1m, s.price_currency) == (
+        "127.0.0.1", 8000, "INFO", None, "USD")

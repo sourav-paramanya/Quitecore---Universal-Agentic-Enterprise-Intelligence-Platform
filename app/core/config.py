@@ -28,6 +28,17 @@ class Settings(BaseSettings):
     # API and app state
     app_api_key: str | None = None
     app_state_path: Path = Path("data/app_state.sqlite")
+    app_host: str = "127.0.0.1"
+    app_port: int = 8000
+    log_level: str = "INFO"
+    cors_origins: str = ""  # comma-separated origins allowed to call the API from a browser (empty = CORS off)
+
+    # Token prices per 1M tokens, per model tier (unset = cost not computed)
+    fast_price_in_per_1m: float | None = None
+    fast_price_out_per_1m: float | None = None
+    reasoning_price_in_per_1m: float | None = None
+    reasoning_price_out_per_1m: float | None = None
+    price_currency: str = "USD"
 
     # Agent budgets
     agent_max_turns: int = 8
@@ -49,6 +60,10 @@ class Settings(BaseSettings):
     embedding_model: str = "intfloat/multilingual-e5-large"
     chunk_size_chars: int = 1200
     chunk_overlap_chars: int = 200
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
 @lru_cache
