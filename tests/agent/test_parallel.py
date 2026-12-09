@@ -87,3 +87,15 @@ def test_search_documents_ids_deterministic(make_assistant):
                                           Chunk(chunk_id="p007_c01", filename="emrd.pdf", page=7, text="The coal mine is at Barapukuria.")])
     r = a.ask("c1", "x", as_of=AS_OF)
     assert (r.evidence["d1"].citation["page"], r.evidence["d2"].citation["page"]) == (10, 7)
+
+
+def test_duplicate_tool_call_ids_fall_back_to_sequential(make_assistant):
+    q23 = "SELECT SUM(sale) AS total FROM oil_sale WHERE org_id = 23"
+    q24 = "SELECT SUM(sale) AS total FROM oil_sale WHERE org_id = 24"
+    dup = ai(tc("run_sql", {"sql": q23, "purpose": "padma"}, 7), tc("run_sql", {"sql": q24, "purpose": "jamuna"}, 7))
+    a, model = make_assistant([dup, done(2)])
+    r = a.ask("c1", "x", as_of=AS_OF)
+    assert r.evidence["q1"].content["sql"] == q23 and r.evidence["q2"].content["sql"] == q24
+    import json
+    tool_msgs = [json.loads(m.content) for m in model.calls[1] if m.type == "tool"]
+    assert [(m["evidence_id"], m["rows"]) for m in tool_msgs] == [("q1", [[100.0]]), ("q2", [[50.0]])]

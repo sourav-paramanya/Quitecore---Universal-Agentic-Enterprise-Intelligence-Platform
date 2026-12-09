@@ -42,11 +42,12 @@ FALLBACK_ROWS = 50
 MAX_PARALLEL = 4
 
 
-def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> dict[str, str]:
-    """Run one turn's tool calls (Phase 5 spec §3.5). start_investigation first, alone; independent tools concurrently
-    (compute in daemon threads, commit in request order so ids/budget match sequential execution); calculate/analyze
-    after, in order. Calls still running at the deadline get a time-limit error, no id and no budget."""
-    out: dict[str, str] = {}
+def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> list[str]:
+    """Run one turn's tool calls and return their outputs in request order (Phase 5 spec §3.5).
+    start_investigation first, alone; independent tools concurrently (compute in daemon threads, commit in request
+    order so ids/budget match sequential execution); calculate/analyze after, in order. Calls still running at the
+    deadline get a time-limit error, no id and no budget. If call ids repeat, everything runs sequentially."""
+    out: dict[int, str] = {}
 
     def invoke(call: dict) -> str:
         tool = by_name.get(call["name"])
@@ -57,60 +58,65 @@ def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> dict[str, s
         except Exception as err:  # bad arguments etc.: report to the model, keep going
             return json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
 
-    for call in calls:
+    if len({c.get("id") for c in calls}) < len(calls):  # some providers repeat or blank ids
+        return [invoke(c) for c in calls]
+    for i, call in enumerate(calls):
         if call["name"] == "start_investigation":
-            out[call["id"]] = invoke(call)
-    parallel = [c for c in calls if c["name"] in PARALLEL_TOOLS]
+            out[i] = invoke(call)
+    parallel = [(i, c) for i, c in enumerate(calls) if c["name"] in PARALLEL_TOOLS]
     if len(parallel) == 1:
-        out[parallel[0]["id"]] = invoke(parallel[0])
+        i, c = parallel[0]
+        out[i] = invoke(c)
     elif parallel:
-        # validate arguments, check time and reserve SQL budget slots in request order
-        jobs: list[tuple[dict, dict]] = []
+        jobs: list[tuple[int, dict, dict]] = []
         reserved = 0
-        for c in parallel:
+        for i, c in parallel:
             try:
                 args = by_name[c["name"]].args_schema.model_validate(c["args"]).model_dump()
             except Exception as err:
-                out[c["id"]] = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
+                out[i] = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
                 continue
             if c["name"] == "run_sql":
                 if ctx.budget.deadline - time.monotonic() <= 0:
-                    out[c["id"]] = json.dumps({"error": "time limit reached; answer from the evidence you have"})
+                    out[i] = json.dumps({"error": "time limit reached; answer from the evidence you have"})
                     continue
                 if ctx.budget.sql_calls + reserved >= ctx.budget.max_sql:
-                    out[c["id"]] = json.dumps({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); "
-                                                        "answer from the evidence you have"})
+                    out[i] = json.dumps({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); "
+                                                  "answer from the evidence you have"})
                     continue
                 reserved += 1
-            jobs.append((c, args))
+            jobs.append((i, c, args))
         gate = threading.Semaphore(MAX_PARALLEL)
-        results: dict[str, Any] = {}
+        results: dict[int, Any] = {}
 
-        def work(call: dict, args: dict) -> None:
+        def work(i: int, call: dict, args: dict) -> None:
             with gate:
                 try:
-                    results[call["id"]] = ("ok", ctx.phases[call["name"]][0](args))
+                    results[i] = ("ok", ctx.phases[call["name"]][0](args))
                 except Exception as err:
-                    results[call["id"]] = ("raised", err)
+                    results[i] = ("raised", err)
 
-        threads = [threading.Thread(target=work, args=(c, a), daemon=True, name=f"tool-{c['name']}") for c, a in jobs]
+        threads = [threading.Thread(target=work, args=(i, c, a), daemon=True, name=f"tool-{c['name']}") for i, c, a in jobs]
         for th in threads:
             th.start()
         for th in threads:
             th.join(max(0.0, ctx.budget.deadline - time.monotonic()))
-        for (c, args), th in zip(jobs, threads):  # commit in request order
-            if th.is_alive() or c["id"] not in results:
-                out[c["id"]] = json.dumps({"error": "time limit reached before this call finished; it was not used"})
+        for (i, c, args), th in zip(jobs, threads):  # commit in request order
+            if th.is_alive() or i not in results:
+                out[i] = json.dumps({"error": "time limit reached before this call finished; it was not used"})
                 continue
-            kind, value = results[c["id"]]
+            kind, value = results[i]
             if kind == "raised":
-                out[c["id"]] = json.dumps({"error": f"{type(value).__name__}: {str(value)[:500]}"})
-            else:
-                out[c["id"]] = ctx.phases[c["name"]][1](args, value)
-    for call in calls:
-        if call["id"] not in out:
-            out[call["id"]] = invoke(call)  # calculate / analyze / anything else, in request order
-    return out
+                out[i] = json.dumps({"error": f"{type(value).__name__}: {str(value)[:500]}"})
+                continue
+            try:
+                out[i] = ctx.phases[c["name"]][1](args, value)
+            except Exception as err:  # a commit error is reported like a tool error, as in the sequential path
+                out[i] = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
+    for i, call in enumerate(calls):
+        if i not in out:
+            out[i] = invoke(call)  # calculate / analyze / anything else, in request order
+    return [out[i] for i in range(len(calls))]
 
 
 class AskCancelled(Exception):
@@ -366,8 +372,8 @@ class Assistant:
             last: AIMessage = state["messages"][-1]
             msgs = list(state["messages"])
             contents = run_batch(list(last.tool_calls), ctx, by_name)
-            for call in last.tool_calls:
-                msgs.append(ToolMessage(content=contents[call["id"]], tool_call_id=call["id"], name=call["name"]))
+            for call, content in zip(last.tool_calls, contents):
+                msgs.append(ToolMessage(content=content, tool_call_id=call["id"], name=call["name"]))
             if ctx.investigating and not state.get("guide_added"):
                 msgs.append(HumanMessage(INVESTIGATION_GUIDE))
                 return {"messages": msgs, "guide_added": True}
@@ -402,12 +408,15 @@ class Assistant:
             if answer is None:
                 return {"answer": None, "stop_reason": "the answer could not be validated"}
             bad = unverified_numbers(answer, ctx.evidence, ctx.results, state["question"], kb)
-            cleaned = strip_unverified(answer, bad)
-            from app.agent.comparisons import comparison_findings
+            cleaned = strip_unverified(answer, bad) if bad else answer  # "partial" only when something was removed
+            from app.agent.comparisons import UNCHECKED, comparison_findings
 
+            kept = [c for c in cleaned.source_comparisons if not comparison_findings(c, ctx.evidence, ctx.results, state["question"])]
+            if len(kept) < len(cleaned.source_comparisons):  # never drop a comparison silently
+                note = UNCHECKED.get(cleaned.language, UNCHECKED["en"])
+                cleaned = cleaned.model_copy(update={"limitations": [*cleaned.limitations, note]})
             cleaned = cleaned.model_copy(update={
-                "source_comparisons": [c for c in cleaned.source_comparisons
-                                       if not comparison_findings(c, ctx.evidence, ctx.results)],
+                "source_comparisons": kept,
                 "entities": [e for e in cleaned.entities if kb.has_entity(e.type, e.id)],
                 "blocks": [b for b in cleaned.blocks if getattr(b, "evidence_ref", None) in (None, *ctx.evidence)],
                 "evidence_refs": [e for e in cleaned.evidence_refs if e in ctx.evidence],

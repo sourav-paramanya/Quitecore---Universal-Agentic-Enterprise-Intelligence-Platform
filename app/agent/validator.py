@@ -246,7 +246,7 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
     from app.agent.comparisons import comparison_findings
 
     for c in answer.source_comparisons:
-        findings += comparison_findings(c, evidence, results)
+        findings += comparison_findings(c, evidence, results, question)
 
     if answer.status == "supported":
         if not any(evidence.get(e) and evidence[e].execution_status == "success" and evidence[e].source_type in _SUPPORTING

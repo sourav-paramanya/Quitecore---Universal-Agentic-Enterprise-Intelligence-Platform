@@ -14,6 +14,9 @@ def ev(doc_text=DOC_EN, data=53.3):
         "d1": Evidence(source_type="document", source_id="d1", description="p9", content=doc_text, execution_status="success",
                        citation={"source": "document", "filename": "emrd.pdf", "page": 9, "chunk_id": "p009_c01"}),
         "c1": Evidence(source_type="calculation", source_id="c1", description="share", content={"result": data}, execution_status="success"),
+        "q0": Evidence(source_type="sql", source_id="q0", description="september",
+                       content={"sql": "SELECT ... WHERE report_date >= '2026-09-01' AND report_date < '2026-10-01'"},
+                       execution_status="success"),
     }
 
 
@@ -102,3 +105,24 @@ def test_bangla_limitation_and_quote():
 def test_not_comparable_limitation():
     text = comparison_limitation(judge(comp(document_unit="MW", data_unit="MT"), KB), ev(), "en")
     assert text.startswith("Not comparable:")
+
+
+# ---- final-review fixes ----
+
+def test_numeric_quote_requires_exactly_its_numbers():
+    assert any("55" in f or "quote" in f for f in comparison_findings(comp(document_values=[50, 60]), ev(), {}))
+    assert comparison_findings(comp(document_values=[60, 55]), ev(), {}) == []
+
+
+def test_quote_normalization_folds_dashes_and_quotes():
+    e = ev("Chevron supplies 55–60 % of the gas.")
+    assert comparison_findings(comp(document_quote="55-60 %"), e, {}) == []
+
+
+def test_period_digits_must_come_from_question_or_evidence():
+    e = ev()
+    bad = comp(data_period="2031", document_period="FY2019-20")
+    found = comparison_findings(bad, e, {}, question="What does the data say about Chevron in September 2026?")
+    assert any("period" in f for f in found)
+    ok = comp(data_period="September 2026")
+    assert comparison_findings(ok, e, {}, question="What does the data say about Chevron in September 2026?") == []

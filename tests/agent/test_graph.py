@@ -333,7 +333,7 @@ def _hybrid_submit(i, verdict=None, comparisons=True):
 def test_llm_verdict_ignored_and_difference_surfaced(make_assistant):
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
                            ai(_hybrid_submit(3, verdict="agree"))])
-    r = _with_doc(a).ask("c1", "Report vs data for Padma?", as_of=AS_OF)
+    r = _with_doc(a).ask("c1", "Report vs data for Padma on 2026-10-11?", as_of=AS_OF)
     assert r.answer.status == "supported"
     assert r.answer.source_comparisons[0].verdict == "differ"
     assert any(l.startswith("Sources differ: emrd.pdf p.8 gives 120 MT") for l in r.answer.limitations)
@@ -353,3 +353,22 @@ def test_strip_path_adds_missing_citations(make_assistant):
     assert r.answer.status == "partial" and "9,999" not in r.answer.answer_text
     items = [(i.filename, i.page) for b in r.answer.blocks if b.type == "citations" for i in b.items]
     assert items == [("emrd.pdf", 8)]
+
+
+def test_failed_comparison_is_not_silently_dropped(make_assistant):
+    bad = _hybrid_submit(3)
+    bad["args"]["answer"]["source_comparisons"][0]["document_quote"] = "roughly 120 MT"  # not in the document
+    a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
+                           ai(bad), ai({**bad, "id": "call_4"})])
+    r = _with_doc(a).ask("c1", "Report vs data on 2026-10-11?", as_of=AS_OF)
+    assert r.answer.source_comparisons == []
+    assert any("could not be checked" in l for l in r.answer.limitations)
+
+
+def test_missing_citation_alone_is_not_partial(make_assistant):
+    uncited = submit(2, "The document says about 120 MT.", refs=("d1",), route="rag", execution_mode=None, entities=[])
+    a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1)), ai(uncited), ai({**uncited, "id": "call_3"})])
+    r = _with_doc(a).ask("c1", "What does the report say?", as_of=AS_OF)
+    assert r.answer.status == "supported"
+    assert not any("could not be verified" in l for l in r.answer.limitations)
+    assert [(i.filename, i.page) for b in r.answer.blocks if b.type == "citations" for i in b.items] == [("emrd.pdf", 8)]

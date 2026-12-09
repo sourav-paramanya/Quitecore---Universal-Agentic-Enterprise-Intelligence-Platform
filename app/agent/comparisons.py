@@ -16,8 +16,22 @@ _DOC_KINDS = {"document", "knowledge_db"}
 _DATA_KINDS = {"sql", "calculation"}
 
 
+_FOLD = str.maketrans({"–": "-", "—": "-", "‐": "-", "−": "-", "‘": "'", "’": "'", "“": '"', "”": '"',
+                       "।": ".", "|": ".", "\u200c": None, "\u200d": None})
+_BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+UNCHECKED = {"en": "A comparison between the document and the data could not be checked; read each figure with its source.",
+             "bn": "ডকুমেন্ট আর data-র তুলনাটি যাচাই করা যায়নি; প্রতিটি সংখ্যা তার উৎসসহ পড়ুন।"}
+
+
 def _norm(s: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", s).casefold().split())
+    """Compare quotes loosely on typography only: dashes, curly quotes, danda, zero-width joiners, spacing."""
+    return " ".join(unicodedata.normalize("NFC", s).casefold().translate(_FOLD).split())
+
+
+def _digit_groups(s: str) -> set[str]:
+    import re
+
+    return set(re.findall(r"\d+", s.translate(_BN_DIGITS)))
 
 
 def _text(ev: Evidence) -> str:
@@ -31,7 +45,7 @@ def is_printed(c: SourceComparison, evidence: dict[str, Evidence]) -> bool:
     return all(any(close(v, n, rel=0, abs_tol=1e-9) for n in nums) for v in c.document_values)
 
 
-def comparison_findings(c: SourceComparison, evidence: dict[str, Evidence], results: dict) -> list[str]:
+def comparison_findings(c: SourceComparison, evidence: dict[str, Evidence], results: dict, question: str = "") -> list[str]:
     from app.agent.validator import _evidence_numbers  # validator imports this module
 
     out: list[str] = []
@@ -40,6 +54,18 @@ def comparison_findings(c: SourceComparison, evidence: dict[str, Evidence], resu
         out.append(f"comparison '{c.claim}': document_ref {c.document_ref} must be a document or glossary evidence")
     elif _norm(c.document_quote) not in _norm(_text(doc)):
         out.append(f"comparison '{c.claim}': the quote {c.document_quote!r} is not in {c.document_ref}; quote the document exactly")
+    quoted = extract_numbers(c.document_quote)
+    if quoted:  # a numeric quote leaves no room for a "reading": the values are exactly the quoted numbers
+        want, got = sorted(set(quoted)), sorted(set(c.document_values))
+        if len(want) != len(got) or not all(close(a, b, rel=0, abs_tol=1e-9) for a, b in zip(want, got)):
+            out.append(f"comparison '{c.claim}': document_values {got} must be exactly the numbers in the quote {want}")
+    allowed = _digit_groups(question)  # period digits must be grounded: the question, or any evidence (SQL date literals)
+    for e in evidence.values():
+        allowed |= _digit_groups(_text(e))
+    for label, period in (("data_period", c.data_period), ("document_period", c.document_period or "")):
+        unknown = sorted(_digit_groups(period) - allowed)
+        if unknown:
+            out.append(f"comparison '{c.claim}': {label} {period!r} has numbers {unknown} that are not in the question or the evidence")
     data = evidence.get(c.data_ref)
     if data is None or data.source_type not in _DATA_KINDS or data.execution_status != "success":
         out.append(f"comparison '{c.claim}': data_ref {c.data_ref} must be a SQL or calculation evidence")

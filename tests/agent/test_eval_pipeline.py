@@ -41,5 +41,5 @@ def test_pipeline_maps_comparisons_and_limitations(make_assistant):
 
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
                            ai(_hybrid_submit(3))])
-    r = AssistantPipeline(_with_doc(a)).answer("Report vs data?", as_of=AS_OF)
+    r = AssistantPipeline(_with_doc(a)).answer("Report vs data on 2026-10-11?", as_of=AS_OF)
     assert r.source_agreements == ["differ"] and any(l.startswith("Sources differ") for l in r.limitations)
