@@ -1,9 +1,223 @@
 {
-  "_note": "DRAFT phrase lists used to turn relative time words into explicit date ranges; awaiting EMRD review.",
+  "_note": "DRAFT phrase lists that turn relative time words (English, Bangla, Banglish) into explicit date ranges; the date arithmetic is code (app/knowledge/periods.py). '{n}' stands for a number in digits or words (number_words). Awaiting EMRD review.",
   "status": "draft",
-  "relative": {"yesterday": ["yesterday", "gotokal", "গতকাল"]},
-  "months": {},
-  "fiscal_words": [],
-  "year_words": [],
-  "number_words": {}
+  "relative": {
+    "today": [
+      "today",
+      "ajke",
+      "aaj",
+      "আজ",
+      "আজকে",
+      "আজকের"
+    ],
+    "yesterday": [
+      "yesterday",
+      "gotokal",
+      "gotokaler",
+      "goto kal",
+      "গতকাল",
+      "গতকালের"
+    ],
+    "this_month": [
+      "this month",
+      "current month",
+      "ei mash",
+      "ei mashe",
+      "ei maser",
+      "এই মাস",
+      "এই মাসে",
+      "এই মাসের",
+      "চলতি মাস",
+      "চলতি মাসে"
+    ],
+    "last_month": [
+      "last month",
+      "previous month",
+      "ager mash",
+      "ager mashe",
+      "ager maser",
+      "gato mash",
+      "goto mash",
+      "গত মাস",
+      "গত মাসে",
+      "গত মাসের",
+      "আগের মাস",
+      "আগের মাসে"
+    ],
+    "last_n_months": [
+      "last {n} months",
+      "past {n} months",
+      "previous {n} months",
+      "last {n} month",
+      "gato {n} mash",
+      "gata {n} mash",
+      "goto {n} mash",
+      "gato {n} maser",
+      "gato {n} mashe",
+      "গত {n} মাস",
+      "গত {n} মাসে",
+      "গত {n} মাসের",
+      "বিগত {n} মাস"
+    ],
+    "this_year": [
+      "this year",
+      "ei bochor",
+      "ei bochorer",
+      "এ বছর",
+      "এই বছর",
+      "চলতি বছর"
+    ],
+    "last_year": [
+      "last year",
+      "gato bochor",
+      "goto bochor",
+      "ager bochor",
+      "গত বছর",
+      "গত বছরের",
+      "আগের বছর"
+    ],
+    "this_fiscal_year": [
+      "this fiscal year",
+      "current fiscal year",
+      "ei orthobochor",
+      "choloti orthobochor",
+      "চলতি অর্থবছর",
+      "চলতি অর্থবছরে",
+      "এই অর্থবছর",
+      "এই অর্থবছরে"
+    ],
+    "last_fiscal_year": [
+      "last fiscal year",
+      "previous fiscal year",
+      "ager orthobochor",
+      "ager orthobochorer",
+      "gato orthobochor",
+      "গত অর্থবছর",
+      "গত অর্থবছরে",
+      "গত অর্থবছরের",
+      "আগের অর্থবছর"
+    ],
+    "now": [
+      "now",
+      "current",
+      "currently",
+      "latest",
+      "ekhon",
+      "এখন",
+      "বর্তমানে",
+      "বর্তমান",
+      "সর্বশেষ"
+    ]
+  },
+  "months": {
+    "1": [
+      "january",
+      "jan",
+      "জানুয়ারি"
+    ],
+    "2": [
+      "february",
+      "feb",
+      "ফেব্রুয়ারি"
+    ],
+    "3": [
+      "march",
+      "mar",
+      "মার্চ"
+    ],
+    "4": [
+      "april",
+      "apr",
+      "এপ্রিল"
+    ],
+    "5": [
+      "may",
+      "মে"
+    ],
+    "6": [
+      "june",
+      "jun",
+      "জুন"
+    ],
+    "7": [
+      "july",
+      "jul",
+      "জুলাই"
+    ],
+    "8": [
+      "august",
+      "aug",
+      "আগস্ট"
+    ],
+    "9": [
+      "september",
+      "sept",
+      "sep",
+      "সেপ্টেম্বর"
+    ],
+    "10": [
+      "october",
+      "oct",
+      "অক্টোবর"
+    ],
+    "11": [
+      "november",
+      "nov",
+      "নভেম্বর"
+    ],
+    "12": [
+      "december",
+      "dec",
+      "ডিসেম্বর"
+    ]
+  },
+  "fiscal_words": [
+    "fiscal",
+    "fy",
+    "orthobochor",
+    "orthobochore",
+    "অর্থবছর",
+    "অর্থবছরে",
+    "অর্থবছরের"
+  ],
+  "number_words": {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "ek": 1,
+    "dui": 2,
+    "tin": 3,
+    "char": 4,
+    "pach": 5,
+    "panch": 5,
+    "choy": 6,
+    "chhoy": 6,
+    "sat": 7,
+    "aat": 8,
+    "noy": 9,
+    "dosh": 10,
+    "egaro": 11,
+    "baro": 12,
+    "এক": 1,
+    "দুই": 2,
+    "তিন": 3,
+    "চার": 4,
+    "পাঁচ": 5,
+    "ছয়": 6,
+    "সাত": 7,
+    "আট": 8,
+    "নয়": 9,
+    "দশ": 10,
+    "এগারো": 11,
+    "বারো": 12
+  }
 }
