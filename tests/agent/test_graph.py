@@ -6,7 +6,7 @@ from conftest import AS_OF, SQL_23, ai, submit, tc
 def test_simple_sql_question_two_llm_calls(make_assistant):
     a, model = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "Padma total"}, 1)),
                                ai(submit(2, "Padma sold 100 MT."))])
-    r = a.ask("c1", "How much did Padma sell?", as_of=AS_OF)
+    r = a.ask("c1", "How much did Padma sell?")
     assert r.answer.status == "supported" and r.answer.answer_text == "Padma sold 100 MT."
     assert r.llm_calls == 2 and "q1" in r.evidence
     assert model.bound_tools[-1] == "submit_answer"
@@ -14,7 +14,7 @@ def test_simple_sql_question_two_llm_calls(make_assistant):
 
 def test_clarification_is_terminal(make_assistant):
     a, _ = make_assistant([ai(tc("ask_clarification", {"question": "Which company?", "options": ["Padma", "Jamuna"]}, 1))])
-    r = a.ask("c1", "What were the sales?", as_of=AS_OF)
+    r = a.ask("c1", "What were the sales?")
     assert (r.answer.route, r.answer.status) == ("clarification", "ambiguous")
     assert "Which company?" in r.answer.answer_text and "Padma" in r.answer.answer_text
 
@@ -25,7 +25,7 @@ def test_invalid_answer_gets_one_repair_then_passes(make_assistant):
         ai(submit(2, "Padma sold 12,345 MT.")),
         ai(submit(3, "Padma sold 100 MT.")),
     ])
-    r = a.ask("c1", "How much did Padma sell?", as_of=AS_OF)
+    r = a.ask("c1", "How much did Padma sell?")
     assert r.answer.status == "supported" and "100" in r.answer.answer_text
     repair_msg = model.calls[2][-1].content
     assert "12345" in repair_msg
@@ -37,7 +37,7 @@ def test_repeated_invalid_answer_is_stripped_to_partial(make_assistant):
         ai(submit(2, "Padma sold 100 MT. Jamuna sold 12,345 MT.")),
         ai(submit(3, "Padma sold 100 MT. Jamuna sold 12,345 MT.")),
     ])
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.answer.status == "partial"
     assert "12,345" not in r.answer.answer_text and "100" in r.answer.answer_text
 
@@ -45,7 +45,7 @@ def test_repeated_invalid_answer_is_stripped_to_partial(make_assistant):
 def test_plain_text_reply_is_nudged_then_forced(make_assistant):
     a, model = make_assistant([ai(content="Padma sold a lot."), ai(content="Still talking."),
                                ai(content="No tools.")])
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.answer.status == "partial" and r.llm_calls == 3
     assert model.bound_tools == ["submit_answer"]  # the last call only allowed submit_answer
     assert "submit_answer" in model.calls[1][-1].content
@@ -54,7 +54,7 @@ def test_plain_text_reply_is_nudged_then_forced(make_assistant):
 def test_budget_exhaustion_forces_partial_answer(make_assistant):
     loop = [ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, i)) for i in range(5)]
     a, model = make_assistant(loop, agent_max_turns=2)
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.answer.status == "partial"
     assert r.llm_calls == 3  # two normal turns, one forced turn
     assert any(b.type == "table" for b in r.answer.blocks)  # evidence gathered is still shown
@@ -64,9 +64,9 @@ def test_budget_exhaustion_forces_partial_answer(make_assistant):
 def test_followup_uses_persisted_history(make_assistant, tmp_path):
     db = tmp_path / "shared.sqlite"
     a1, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))], db_path=db)
-    a1.ask("conv-9", "Padma oil er gotokal er total bikri koto?", as_of=AS_OF)
+    a1.ask("conv-9", "Padma oil er gotokal er total bikri koto?")
     a2, model2 = make_assistant([ai(tc("ask_clarification", {"question": "Which date?"}, 1))], db_path=db)
-    a2.ask("conv-9", "ar Jamuna er?", as_of=AS_OF)
+    a2.ask("conv-9", "ar Jamuna er?")
     first_user = model2.calls[0][1].content
     assert "Previous turns" in first_user and "Padma oil er gotokal" in first_user and "organization:23" in first_user
 
@@ -74,13 +74,13 @@ def test_followup_uses_persisted_history(make_assistant, tmp_path):
 def test_events_emitted_in_order(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "Padma total"}, 1)), ai(submit(2, "Padma sold 100 MT."))])
     events = []
-    a.ask("c1", "Sales?", as_of=AS_OF, on_event=lambda k, d: events.append(k))
+    a.ask("c1", "Sales?", on_event=lambda k, d: events.append(k))
     assert events[0] == "progress" and "tool" in events and events[-1] == "final_answer"
 
 
 def test_reply_reports_tokens_and_latency(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))])
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.usage == {"input_tokens": 200, "output_tokens": 20}
     assert r.latency_ms >= 0
 
@@ -89,7 +89,7 @@ def test_ask_logs_summary_without_secrets(make_assistant, caplog):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))],
                           app_api_key="SECRET123", llm_api_key="SECRET456")
     with caplog.at_level(logging.INFO, logger="quitecore.assistant"):
-        a.ask("c1", "Sales?", as_of=AS_OF)
+        a.ask("c1", "Sales?")
     log = caplog.text
     assert "run_sql" in log and SQL_23 in log and "supported" in log
     assert "SECRET123" not in log and "SECRET456" not in log
@@ -97,7 +97,7 @@ def test_ask_logs_summary_without_secrets(make_assistant, caplog):
 
 def test_bangla_question_fallback_is_in_bangla(make_assistant):
     a, _ = make_assistant([ai(content="x"), ai(content="y"), ai(content="z")])
-    r = a.ask("c1", "গতকাল বিক্রি কত?", as_of=AS_OF)
+    r = a.ask("c1", "গতকাল বিক্রি কত?")
     assert r.answer.language == "bn"
 
 
@@ -107,14 +107,14 @@ def test_forced_call_ends_with_a_user_message(make_assistant):
     from langchain_core.messages import HumanMessage
 
     a, model = make_assistant([ai(content="a"), ai(content="b"), ai(content="c")])
-    a.ask("c1", "Sales?", as_of=AS_OF)
+    a.ask("c1", "Sales?")
     assert isinstance(model.calls[2][-1], HumanMessage)
 
 
 def test_clarification_with_invented_figure_is_cleaned(make_assistant):
     q = "Titas sold 12,345 MT yesterday. Did you mean Titas Gas or the Titas field?"
     a, _ = make_assistant([ai(tc("ask_clarification", {"question": q, "options": ["Titas Gas", "Titas field"]}, 1))])
-    r = a.ask("c1", "Titas er bikri?", as_of=AS_OF)
+    r = a.ask("c1", "Titas er bikri?")
     assert "12,345" not in r.answer.answer_text and "Titas Gas" in r.answer.answer_text
 
 
@@ -130,16 +130,16 @@ def test_cancelled_ask_does_not_save_a_turn(make_assistant, tmp_path):
     cancel.set()
     a1, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))], db_path=db)
     with pytest.raises(AskCancelled):
-        a1.ask("conv", "first question", as_of=AS_OF, cancel=cancel)
+        a1.ask("conv", "first question", cancel=cancel)
     a2, model2 = make_assistant([ai(tc("ask_clarification", {"question": "Which?"}, 1))], db_path=db)
-    a2.ask("conv", "second", as_of=AS_OF)
+    a2.ask("conv", "second")
     assert "Previous turns" not in model2.calls[0][1].content
 
 
 def test_sql_not_run_after_deadline(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "y"}, 2)),
                            ai(submit(3, "Padma sold 100 MT."))], agent_timeout_sec=0)
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert not any(e.execution_status == "success" for e in r.evidence.values() if e.source_type == "sql")
 
 
@@ -147,7 +147,7 @@ def test_interpreted_query_logged(make_assistant, caplog):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)),
                            ai(submit(2, "Padma sold 100 MT.", interpreted_query="Total oil sales of Padma Oil (org 23)"))])
     with caplog.at_level(logging.INFO, logger="quitecore.assistant"):
-        r = a.ask("c1", "Sales?", as_of=AS_OF)
+        r = a.ask("c1", "Sales?")
     assert r.answer.interpreted_query == "Total oil sales of Padma Oil (org 23)"
     assert "Total oil sales of Padma Oil" in caplog.text
 
@@ -165,14 +165,14 @@ def start(i, plan=PLAN):
 
 def test_simple_question_never_uses_reasoning_model(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))], reasoning=[])
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.answer.status == "supported" and a.reasoning_model.calls == [] and r.investigation_started is False
 
 
 def test_start_investigation_switches_model_and_budget(make_assistant):
     loops = [ai(tc("run_sql", {"sql": SQL_23, "purpose": f"step {i}"}, 10 + i)) for i in range(9)]
     a, fast = make_assistant([ai(start(1))], reasoning=[*loops, ai(submit(99, "Padma sold 100 MT.", execution_mode="multi"))])
-    r = a.ask("c1", "Why did sales change?", as_of=AS_OF)
+    r = a.ask("c1", "Why did sales change?")
     assert len(fast.calls) == 1 and len(a.reasoning_model.calls) == 10  # 11 turns > normal limit 8
     assert r.answer.status == "supported" and r.answer.execution_mode == "investigation" and r.investigation_started
 
@@ -181,14 +181,14 @@ def test_investigation_guide_added_after_switch(make_assistant):
     from app.agent.prompt import INVESTIGATION_GUIDE
 
     a, _ = make_assistant([ai(start(1))], reasoning=[ai(submit(2, "Nothing found.", status="not_found", refs=(), entities=[]))])
-    a.ask("c1", "Why?", as_of=AS_OF)
+    a.ask("c1", "Why?")
     assert a.reasoning_model.calls[0][-1].content == INVESTIGATION_GUIDE
 
 
 def test_investigation_plan_progress_event(make_assistant):
     events = []
     a, _ = make_assistant([ai(start(1))], reasoning=[ai(submit(2, "Nothing found.", status="not_found", refs=(), entities=[]))])
-    a.ask("c1", "Why?", as_of=AS_OF, on_event=lambda k, d: events.append((k, d)))
+    a.ask("c1", "Why?", on_event=lambda k, d: events.append((k, d)))
     assert any(k == "progress" and d.get("plan") == PLAN for k, d in events)
 
 
@@ -196,7 +196,7 @@ def test_start_investigation_once_and_plan_numbers(make_assistant):
     a, fast = make_assistant(
         [ai(start(1, plan=["check the drop of 777 MT"])), ai(start(2))],
         reasoning=[ai(start(3)), ai(submit(4, "Nothing found.", status="not_found", refs=(), entities=[]))])
-    r = a.ask("c1", "Why did sales fall?", as_of=AS_OF)
+    r = a.ask("c1", "Why did sales fall?")
     assert "777" in fast.calls[1][-1].content and "error" in fast.calls[1][-1].content  # refused, mode unchanged
     assert "already investigating" in a.reasoning_model.calls[1][-1].content
     assert r.investigation_started
@@ -205,13 +205,13 @@ def test_start_investigation_once_and_plan_numbers(make_assistant):
 def test_claimed_investigation_without_tool_becomes_multi(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)),
                            ai(submit(2, "Padma sold 100 MT.", execution_mode="investigation"))])
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.answer.execution_mode == "multi" and r.investigation_started is False
 
 
 def test_model_error_becomes_partial_answer(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), TimeoutError("provider timeout")])
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert r.answer.status == "partial" and "model call failed: TimeoutError" in " ".join(r.answer.limitations)
     assert any(b.type == "table" for b in r.answer.blocks)
 
@@ -220,14 +220,14 @@ def test_running_call_cut_off_at_deadline(make_assistant):
     a, model = make_assistant([ai(submit(1, "late"))], agent_timeout_sec=1)
     model.delays = {0: 2.0}
     started = time.monotonic()
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert time.monotonic() - started < 1.5
     assert r.answer.status == "partial" and "time limit" in " ".join(r.answer.limitations)
 
 
 def test_no_call_starts_with_zero_budget(make_assistant):
     a, model = make_assistant([ai(submit(1, "x"))], agent_timeout_sec=0)
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert model.calls == [] and r.answer.status == "partial"
 
 
@@ -244,7 +244,7 @@ def test_no_model_call_after_deadline(make_assistant, monkeypatch):
     clock = _fake_clock(monkeypatch)
     a, model = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "never"))], agent_timeout_sec=60)
     model.on_call = lambda i: clock.__setitem__(0, clock[0] + 61)  # the first call ends past the deadline
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert len(model.calls) == 1 and r.answer.status == "partial"
     assert not any(e.execution_status == "success" for e in r.evidence.values() if e.source_type == "sql")
 
@@ -254,24 +254,24 @@ def test_forced_call_skipped_when_too_little_time(make_assistant, monkeypatch):
     a, model = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "x"))],
                               agent_max_turns=1, agent_timeout_sec=60)
     model.on_call = lambda i: clock.__setitem__(0, clock[0] + 55)  # 5 s left < agent_forced_min_sec 10
-    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    r = a.ask("c1", "Sales?")
     assert len(model.calls) == 1 and r.answer.status == "partial"
 
 
 def test_investigation_budget_exhaustion_ends(make_assistant):
     loops = [ai(tc("run_sql", {"sql": SQL_23, "purpose": f"s{i}"}, 10 + i)) for i in range(20)]
     a, _ = make_assistant([ai(start(1))], reasoning=loops, agent_inv_max_turns=3)
-    r = a.ask("c1", "Why?", as_of=AS_OF)
+    r = a.ask("c1", "Why?")
     assert r.answer.status == "partial" and r.answer.execution_mode == "investigation"
     assert len(a.reasoning_model.calls) <= 3
 
 
 def test_per_request_timeout_passed_for_supporting_providers(make_assistant):
     a, model = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))])
-    a.ask("c1", "x", as_of=AS_OF)
+    a.ask("c1", "x")
     assert 0 < model.kwargs_log[0]["timeout"] <= 60
     b, model_b = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))], llm_provider="google_genai")
-    b.ask("c2", "x", as_of=AS_OF)
+    b.ask("c2", "x")
     assert "timeout" not in model_b.kwargs_log[0]
 
 
@@ -288,7 +288,7 @@ CALC_SCRIPT = [
 
 def test_calculation_log_includes_transitive_inputs(make_assistant):
     a, _ = make_assistant([*CALC_SCRIPT, ai(submit(4, "Padma had 66.67% of sales.", refs=("c2",), execution_mode="multi"))])
-    r = a.ask("c1", "Padma share?", as_of=AS_OF)
+    r = a.ask("c1", "Padma share?")
     assert r.answer.status == "supported"
     assert [e.evidence_ref for e in r.calculations] == ["c1", "c2"]
     c1, c2 = r.calculations
@@ -298,7 +298,7 @@ def test_calculation_log_includes_transitive_inputs(make_assistant):
 
 def test_calculation_log_empty_for_single_mode(make_assistant):
     a, _ = make_assistant([*CALC_SCRIPT, ai(submit(4, "Padma had 66.67% of sales.", refs=("c2",)))])
-    assert a.ask("c1", "Padma share?", as_of=AS_OF).calculations == []
+    assert a.ask("c1", "Padma share?").calculations == []
 
 
 def test_eval_numbers_exclude_calculation_log(make_assistant):
@@ -333,7 +333,7 @@ def _hybrid_submit(i, verdict=None, comparisons=True):
 def test_llm_verdict_ignored_and_difference_surfaced(make_assistant):
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
                            ai(_hybrid_submit(3, verdict="agree"))])
-    r = _with_doc(a).ask("c1", "Report vs data for Padma on 2026-10-11?", as_of=AS_OF)
+    r = _with_doc(a).ask("c1", "Report vs data for Padma on 2026-10-11?")
     assert r.answer.status == "supported"
     assert r.answer.source_comparisons[0].verdict == "differ"
     assert any(l.startswith("Sources differ: emrd.pdf p.8 gives 120 MT") for l in r.answer.limitations)
@@ -342,14 +342,14 @@ def test_llm_verdict_ignored_and_difference_surfaced(make_assistant):
 def test_capacity_question_declares_no_comparison(make_assistant):
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
                            ai(_hybrid_submit(3, comparisons=False))])
-    r = _with_doc(a).ask("c1", "Capacity and supply?", as_of=AS_OF)
+    r = _with_doc(a).ask("c1", "Capacity and supply?")
     assert r.answer.source_comparisons == [] and not any("Sources differ" in l for l in r.answer.limitations)
 
 
 def test_strip_path_adds_missing_citations(make_assistant):
     bad = submit(2, "The document says about 120 MT. Also 9,999 MT.", refs=("d1",), route="rag", execution_mode=None, entities=[])
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1)), ai(bad), ai({**bad, "id": "call_3"})])
-    r = _with_doc(a).ask("c1", "What does the report say?", as_of=AS_OF)
+    r = _with_doc(a).ask("c1", "What does the report say?")
     assert r.answer.status == "partial" and "9,999" not in r.answer.answer_text
     items = [(i.filename, i.page) for b in r.answer.blocks if b.type == "citations" for i in b.items]
     assert items == [("emrd.pdf", 8)]
@@ -360,7 +360,7 @@ def test_failed_comparison_is_not_silently_dropped(make_assistant):
     bad["args"]["answer"]["source_comparisons"][0]["document_quote"] = "roughly 120 MT"  # not in the document
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
                            ai(bad), ai({**bad, "id": "call_4"})])
-    r = _with_doc(a).ask("c1", "Report vs data on 2026-10-11?", as_of=AS_OF)
+    r = _with_doc(a).ask("c1", "Report vs data on 2026-10-11?")
     assert r.answer.source_comparisons == []
     assert any("could not be checked" in l for l in r.answer.limitations)
 
@@ -368,7 +368,7 @@ def test_failed_comparison_is_not_silently_dropped(make_assistant):
 def test_missing_citation_alone_is_not_partial(make_assistant):
     uncited = submit(2, "The document says about 120 MT.", refs=("d1",), route="rag", execution_mode=None, entities=[])
     a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1)), ai(uncited), ai({**uncited, "id": "call_3"})])
-    r = _with_doc(a).ask("c1", "What does the report say?", as_of=AS_OF)
+    r = _with_doc(a).ask("c1", "What does the report say?")
     assert r.answer.status == "supported"
     assert not any("could not be verified" in l for l in r.answer.limitations)
     assert [(i.filename, i.page) for b in r.answer.blocks if b.type == "citations" for i in b.items] == [("emrd.pdf", 8)]
@@ -379,5 +379,33 @@ def test_chart_blocks_get_their_data(make_assistant):
     chart = {"type": "chart", "chart": "bar", "x": "org_id", "y": ["sale"], "evidence_ref": "q1", "title": "Sales by company"}
     a, _ = make_assistant([ai(tc("run_sql", {"sql": sql, "purpose": "x"}, 1)),
                            ai(submit(2, "Padma sold 100 MT and Jamuna 50 MT.", execution_mode="multi", blocks=[chart]))])
-    r = a.ask("c1", "Sales by company?", as_of=AS_OF)
+    r = a.ask("c1", "Sales by company?")
     assert r.block_data == {"q1": {"columns": ["org_id", "sale"], "rows": [[23, 100.0], [24, 50.0]]}}
+
+
+# ---- time: the assistant always uses its clock (today), never a caller-supplied date -----------
+
+def test_ask_takes_no_date_from_the_caller():
+    import inspect
+
+    from app.agent.graph import Assistant
+    assert "as_of" not in inspect.signature(Assistant.ask).parameters
+
+
+def test_assistant_clock_defaults_to_the_real_today(make_assistant):
+    from datetime import date
+
+    from app.agent.graph import Assistant
+    assert inspect_default(Assistant.__init__, "today") == date.today
+
+
+def test_yesterday_is_resolved_from_the_assistant_clock(make_assistant):
+    a, model = make_assistant([ai(submit(1, "No data."))])
+    a.ask("c1", "gotokal bikri koto?")
+    hints = model.calls[0][-1].content
+    assert "2026-10-11" in hints and "2026-10-12" in hints  # AS_OF = 2026-10-12 → yesterday = 2026-10-11
+
+
+def inspect_default(fn, name):
+    import inspect
+    return inspect.signature(fn).parameters[name].default

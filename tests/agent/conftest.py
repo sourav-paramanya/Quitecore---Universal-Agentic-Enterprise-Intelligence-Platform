@@ -56,5 +56,5 @@ def make_assistant(engine, tmp_path):
         saver = SqliteSaver(sqlite3.connect(str(db_path or tmp_path / "state.sqlite"), check_same_thread=False))
         store = DocumentStore(tmp_path / "chroma", "docs", HashEmbedder())
         return Assistant(model=model, kb=KB, engine=engine, store=store, settings=settings, checkpointer=saver,
-                         reasoning_model=reasoning_model), model
+                         reasoning_model=reasoning_model, today=lambda: AS_OF), model
     return _make

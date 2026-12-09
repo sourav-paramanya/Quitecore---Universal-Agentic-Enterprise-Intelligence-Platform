@@ -1,5 +1,6 @@
 """Adapter: the assistant as a Phase 1 evaluation pipeline (in-process, no HTTP)."""
 
+import copy
 import uuid
 from datetime import date
 
@@ -17,9 +18,11 @@ class AssistantPipeline:
 
     def answer(self, question: str, *, as_of: date, history: list[str] = []) -> PipelineResult:
         conversation_id = f"eval-{uuid.uuid4()}"
+        assistant = copy.copy(self.assistant)  # a per-case clock, without touching the shared assistant
+        assistant.today = lambda: as_of
         for earlier in history:
-            self.assistant.ask(conversation_id, earlier, as_of=as_of)
-        reply = self.assistant.ask(conversation_id, question, as_of=as_of)
+            assistant.ask(conversation_id, earlier)
+        reply = assistant.ask(conversation_id, question)
         a = reply.answer
         citations = [Citation(source=i.source, filename=i.filename, page=i.page)
                      for b in a.blocks if isinstance(b, Citations) for i in b.items]

@@ -238,10 +238,12 @@ def _answer_language(question: str, kb: KnowledgeBase) -> str:
 class Assistant:
     def __init__(self, *, model: BaseChatModel, kb: KnowledgeBase, engine: sqlalchemy.Engine,
                  store: DocumentStore | None, settings: Settings, checkpointer: BaseCheckpointSaver,
-                 reasoning_model: BaseChatModel | None = None) -> None:
+                 reasoning_model: BaseChatModel | None = None, today: Callable[[], date] = date.today) -> None:
+        # `today` is the clock behind words like "yesterday"; production always uses the real date. Only tests and
+        # the eval harness (whose cases are pinned to dates in the data) replace it.
         self.model, self.kb, self.engine, self.store = model, kb, engine, store
         self.reasoning_model = reasoning_model or model
-        self.settings, self.checkpointer = settings, checkpointer
+        self.settings, self.checkpointer, self.today = settings, checkpointer, today
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "Assistant":
@@ -266,11 +268,11 @@ class Assistant:
 
     # ---------------------------------------------------------------------------------------------
 
-    def ask(self, conversation_id: str, message: str, *, as_of: date | None = None,
+    def ask(self, conversation_id: str, message: str, *,
             on_event: Callable[[str, dict], None] | None = None,
             cancel: threading.Event | None = None) -> AssistantReply:
         started = time.monotonic()
-        as_of = as_of or date.today()
+        as_of = self.today()
         s = self.settings
         emit = on_event or (lambda kind, data: None)
         ctx = ToolContext(
