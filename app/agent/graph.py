@@ -22,7 +22,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.agent.models import Budget, CalculationEntry, Evidence, FinalAnswer, Table
 from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
-from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
+from app.agent.tools import PARALLEL_TOOLS, TERMINAL_TOOLS, ToolContext, build_tools
 from app.agent.validator import (
     strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer, with_required_citations,
 )
@@ -37,6 +37,80 @@ NUDGE = "Finish now by calling submit_answer (or ask_clarification). Do not repl
 FORCED = "The limits are reached. Call submit_answer now with what the evidence supports."
 _BN = re.compile(r"[ঀ-৿]")
 FALLBACK_ROWS = 50
+
+
+MAX_PARALLEL = 4
+
+
+def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> dict[str, str]:
+    """Run one turn's tool calls (Phase 5 spec §3.5). start_investigation first, alone; independent tools concurrently
+    (compute in daemon threads, commit in request order so ids/budget match sequential execution); calculate/analyze
+    after, in order. Calls still running at the deadline get a time-limit error, no id and no budget."""
+    out: dict[str, str] = {}
+
+    def invoke(call: dict) -> str:
+        tool = by_name.get(call["name"])
+        if tool is None:
+            return json.dumps({"error": f"unknown tool {call['name']}"})
+        try:
+            return str(tool.invoke(call["args"]))
+        except Exception as err:  # bad arguments etc.: report to the model, keep going
+            return json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
+
+    for call in calls:
+        if call["name"] == "start_investigation":
+            out[call["id"]] = invoke(call)
+    parallel = [c for c in calls if c["name"] in PARALLEL_TOOLS]
+    if len(parallel) == 1:
+        out[parallel[0]["id"]] = invoke(parallel[0])
+    elif parallel:
+        # validate arguments, check time and reserve SQL budget slots in request order
+        jobs: list[tuple[dict, dict]] = []
+        reserved = 0
+        for c in parallel:
+            try:
+                args = by_name[c["name"]].args_schema.model_validate(c["args"]).model_dump()
+            except Exception as err:
+                out[c["id"]] = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
+                continue
+            if c["name"] == "run_sql":
+                if ctx.budget.deadline - time.monotonic() <= 0:
+                    out[c["id"]] = json.dumps({"error": "time limit reached; answer from the evidence you have"})
+                    continue
+                if ctx.budget.sql_calls + reserved >= ctx.budget.max_sql:
+                    out[c["id"]] = json.dumps({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); "
+                                                        "answer from the evidence you have"})
+                    continue
+                reserved += 1
+            jobs.append((c, args))
+        gate = threading.Semaphore(MAX_PARALLEL)
+        results: dict[str, Any] = {}
+
+        def work(call: dict, args: dict) -> None:
+            with gate:
+                try:
+                    results[call["id"]] = ("ok", ctx.phases[call["name"]][0](args))
+                except Exception as err:
+                    results[call["id"]] = ("raised", err)
+
+        threads = [threading.Thread(target=work, args=(c, a), daemon=True, name=f"tool-{c['name']}") for c, a in jobs]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(max(0.0, ctx.budget.deadline - time.monotonic()))
+        for (c, args), th in zip(jobs, threads):  # commit in request order
+            if th.is_alive() or c["id"] not in results:
+                out[c["id"]] = json.dumps({"error": "time limit reached before this call finished; it was not used"})
+                continue
+            kind, value = results[c["id"]]
+            if kind == "raised":
+                out[c["id"]] = json.dumps({"error": f"{type(value).__name__}: {str(value)[:500]}"})
+            else:
+                out[c["id"]] = ctx.phases[c["name"]][1](args, value)
+    for call in calls:
+        if call["id"] not in out:
+            out[call["id"]] = invoke(call)  # calculate / analyze / anything else, in request order
+    return out
 
 
 class AskCancelled(Exception):
@@ -291,13 +365,9 @@ class Assistant:
             check_cancel()
             last: AIMessage = state["messages"][-1]
             msgs = list(state["messages"])
+            contents = run_batch(list(last.tool_calls), ctx, by_name)
             for call in last.tool_calls:
-                tool = by_name.get(call["name"])
-                try:
-                    content = tool.invoke(call["args"]) if tool else json.dumps({"error": f"unknown tool {call['name']}"})
-                except Exception as err:  # bad arguments etc.: report to the model, keep going
-                    content = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
-                msgs.append(ToolMessage(content=str(content), tool_call_id=call["id"], name=call["name"]))
+                msgs.append(ToolMessage(content=contents[call["id"]], tool_call_id=call["id"], name=call["name"]))
             if ctx.investigating and not state.get("guide_added"):
                 msgs.append(HumanMessage(INVESTIGATION_GUIDE))
                 return {"messages": msgs, "guide_added": True}

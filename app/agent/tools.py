@@ -30,6 +30,9 @@ from app.rag.store import DocumentStore
 from app.sql.executor import QueryResult, SqlRejected, run_select
 
 TERMINAL_TOOLS = {"submit_answer", "ask_clarification"}
+# Phase 5: tools that only read the outside world run concurrently; tools that read evidence run after, in order
+PARALLEL_TOOLS = {"run_sql", "search_documents", "resolve_entities", "get_schema", "lookup_glossary", "find_metric", "resolve_period"}
+SEQUENTIAL_TOOLS = {"calculate", "analyze"}
 PREVIEW_ROWS = 50
 
 
@@ -46,6 +49,8 @@ class ToolContext:
     question: str = ""
     investigating: bool = False
     plan: list[str] = field(default_factory=list)
+    # compute(args) -> outcome (no shared state, may run in a worker thread); commit(args, outcome) -> tool output
+    phases: dict[str, tuple[Callable[[dict], Any], Callable[[dict, Any], str]]] = field(default_factory=dict)
     evidence: dict[str, Evidence] = field(default_factory=dict)
     results: dict[str, QueryResult] = field(default_factory=dict)
     _counters: dict[str, int] = field(default_factory=dict)
@@ -155,46 +160,125 @@ class SubmitArgs(BaseModel):
 
 
 def build_tools(ctx: ToolContext) -> list[BaseTool]:
-    def tool_resolve(text: str) -> str:
-        cands = resolve_entities(text, ctx.kb)
+    # -- compute / commit pairs (Phase 5): compute touches no shared state; commit assigns ids in request order --
+
+    def compute_resolve(a: dict) -> Any:
+        return resolve_entities(a["text"], ctx.kb)
+
+    def commit_resolve(a: dict, cands: Any) -> str:
         eid = ctx.next_id("e")
-        ctx.evidence[eid] = Evidence(source_type="entity", source_id=eid, description=f"entity candidates for {text!r}",
+        ctx.evidence[eid] = Evidence(source_type="entity", source_id=eid, description=f"entity candidates for {a['text']!r}",
                                      content=[c.model_dump() for c in cands], execution_status="success" if cands else "empty")
         ctx.emit("tool", {"name": "resolve_entities", "summary": f"{len(cands)} candidates"})
         return _dump({"evidence_id": eid, "candidates": [c.model_dump() for c in cands],
                       "groups": [g.model_dump() for g in resolve_product_groups(cands, ctx.kb)],
-                      "ambiguous": [a.model_dump() for a in ambiguity_groups(cands)]})
+                      "ambiguous": [x.model_dump() for x in ambiguity_groups(cands)]})
 
-    def tool_schema(tables: list[str] | None = None, domain: str | None = None) -> str:
-        ctx.emit("tool", {"name": "get_schema", "summary": ", ".join(tables or []) or (domain or "")})
-        return _dump(describe_tables(ctx.kb, tables=tables, domain=domain))
+    def compute_schema(a: dict) -> Any:
+        return _dump(describe_tables(ctx.kb, tables=a.get("tables"), domain=a.get("domain")))
 
-    def tool_sql(sql: str, purpose: str) -> str:
+    def commit_schema(a: dict, out: Any) -> str:
+        ctx.emit("tool", {"name": "get_schema", "summary": ", ".join(a.get("tables") or []) or (a.get("domain") or "")})
+        return out
+
+    def compute_sql(a: dict) -> Any:
         remaining = ctx.budget.deadline - time.monotonic()
-        if remaining <= 0:
-            return _dump({"error": "time limit reached; answer from the evidence you have"})
-        if ctx.budget.sql_exhausted():
-            return _dump({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); answer from the evidence you have"})
-        ctx.budget.sql_calls += 1
-        qid = ctx.next_id("q")
-        ctx.emit("tool", {"name": "run_sql", "summary": purpose})
         try:
-            res = run_select(ctx.engine, sql, known_tables=ctx.kb.table_names(),
-                             timeout_s=max(1, min(ctx.settings.sql_query_timeout_sec, int(remaining))),
+            res = run_select(ctx.engine, a["sql"], known_tables=ctx.kb.table_names(),
+                             timeout_s=max(1, min(ctx.settings.sql_query_timeout_sec, int(max(remaining, 1)))),
                              max_rows=ctx.settings.max_sql_rows)
         except (SqlRejected, sqlalchemy.exc.SQLAlchemyError) as err:
-            msg = str(err).splitlines()[0]
-            ctx.evidence[qid] = Evidence(source_type="sql", source_id=qid, description=purpose,
-                                         content={"sql": sql, "error": msg}, execution_status="error")
-            return _dump({"evidence_id": qid, "error": msg})
+            return ("error", str(err).splitlines()[0])
+        return ("ok", res)
+
+    def commit_sql(a: dict, outcome: Any) -> str:
+        ctx.budget.sql_calls += 1
+        qid = ctx.next_id("q")
+        ctx.emit("tool", {"name": "run_sql", "summary": a["purpose"]})
+        kind, value = outcome
+        if kind == "error":
+            ctx.evidence[qid] = Evidence(source_type="sql", source_id=qid, description=a["purpose"],
+                                         content={"sql": a["sql"], "error": value}, execution_status="error")
+            return _dump({"evidence_id": qid, "error": value})
+        res = value
         ctx.results[qid] = res
         ctx.evidence[qid] = Evidence(
-            source_type="sql", source_id=qid, description=purpose,
-            content={"sql": sql, "columns": res.columns, "row_count": res.row_count, "truncated": res.truncated},
+            source_type="sql", source_id=qid, description=a["purpose"],
+            content={"sql": a["sql"], "columns": res.columns, "row_count": res.row_count, "truncated": res.truncated},
             execution_status="success" if res.row_count else "empty",
         )
         return _dump({"evidence_id": qid, "columns": res.columns, "row_count": res.row_count, "truncated": res.truncated,
                       "rows": [_norm_row(r) for r in res.rows[:PREVIEW_ROWS]]})
+
+    def compute_search(a: dict) -> Any:
+        if ctx.store is None:
+            return None
+        return ctx.store.search(a["query"], k=a.get("k", 5))
+
+    def commit_search(a: dict, hits: Any) -> str:
+        if hits is None:
+            return _dump({"error": "document search is not available"})
+        out = []
+        for h in hits:
+            did = ctx.next_id("d")
+            cit = {"source": "document", "filename": h.filename, "page": h.page, "chunk_id": h.chunk_id}
+            ctx.evidence[did] = Evidence(source_type="document", source_id=did, description=f"{h.filename} p.{h.page}",
+                                         content=h.text, execution_status="success", citation=cit)
+            out.append({"evidence_id": did, **h.model_dump()})
+        ctx.emit("tool", {"name": "search_documents", "summary": f"{len(out)} passages"})
+        return _dump({"hits": out})
+
+    def compute_glossary(a: dict) -> Any:
+        return lookup_glossary(ctx.kb, a["term"])
+
+    def commit_glossary(a: dict, entry: Any) -> str:
+        ctx.emit("tool", {"name": "lookup_glossary", "summary": a["term"]})
+        if entry is None:
+            return _dump({"error": f"no glossary entry for {a['term']!r}"})
+        gid = ctx.next_id("g")
+        ctx.evidence[gid] = Evidence(source_type="knowledge_db", source_id=gid, description=f"glossary: {entry.id}",
+                                     content=entry.model_dump(), execution_status="success",
+                                     citation={"source": "knowledge_db", "filename": "glossary.json"})
+        return _dump({"evidence_id": gid, **entry.model_dump()})
+
+    def compute_metric(a: dict) -> Any:
+        return _dump({"candidates": [m.model_dump() for m in find_metrics(a["text"], ctx.kb)]})
+
+    def commit_metric(a: dict, out: Any) -> str:
+        ctx.emit("tool", {"name": "find_metric", "summary": a["text"]})
+        return out
+
+    def compute_period(a: dict) -> Any:
+        return _dump({"periods": [p.model_dump() for p in resolve_periods(a["text"], ctx.kb, ctx.as_of)]})
+
+    def commit_period(a: dict, out: Any) -> str:
+        ctx.emit("tool", {"name": "resolve_period", "summary": a["text"]})
+        return out
+
+    ctx.phases.update({
+        "resolve_entities": (compute_resolve, commit_resolve), "get_schema": (compute_schema, commit_schema),
+        "run_sql": (compute_sql, commit_sql), "search_documents": (compute_search, commit_search),
+        "lookup_glossary": (compute_glossary, commit_glossary), "find_metric": (compute_metric, commit_metric),
+        "resolve_period": (compute_period, commit_period),
+    })
+
+    # -- the same tools called one at a time (compute then commit) --
+
+    def tool_resolve(text: str) -> str:
+        a = {"text": text}
+        return commit_resolve(a, compute_resolve(a))
+
+    def tool_schema(tables: list[str] | None = None, domain: str | None = None) -> str:
+        a = {"tables": tables, "domain": domain}
+        return commit_schema(a, compute_schema(a))
+
+    def tool_sql(sql: str, purpose: str) -> str:
+        if ctx.budget.deadline - time.monotonic() <= 0:
+            return _dump({"error": "time limit reached; answer from the evidence you have"})
+        if ctx.budget.sql_exhausted():
+            return _dump({"error": f"SQL budget exhausted ({ctx.budget.max_sql} queries); answer from the evidence you have"})
+        a = {"sql": sql, "purpose": purpose}
+        return commit_sql(a, compute_sql(a))
 
     def _resolve(op: Operand) -> Any:
         shapes = [op.row is not None and op.column is not None, op.row is None and op.column is not None and op.value is None,
@@ -261,28 +345,12 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         return _dump({"evidence_id": cid, "result": result, "formula": formula})
 
     def tool_search(query: str, k: int = 5) -> str:
-        if ctx.store is None:
-            return _dump({"error": "document search is not available"})
-        out = []
-        for h in ctx.store.search(query, k=k):
-            did = ctx.next_id("d")
-            cit = {"source": "document", "filename": h.filename, "page": h.page, "chunk_id": h.chunk_id}
-            ctx.evidence[did] = Evidence(source_type="document", source_id=did, description=f"{h.filename} p.{h.page}",
-                                         content=h.text, execution_status="success", citation=cit)
-            out.append({"evidence_id": did, **h.model_dump()})
-        ctx.emit("tool", {"name": "search_documents", "summary": f"{len(out)} passages"})
-        return _dump({"hits": out})
+        a = {"query": query, "k": k}
+        return commit_search(a, compute_search(a))
 
     def tool_glossary(term: str) -> str:
-        entry = lookup_glossary(ctx.kb, term)
-        ctx.emit("tool", {"name": "lookup_glossary", "summary": term})
-        if entry is None:
-            return _dump({"error": f"no glossary entry for {term!r}"})
-        gid = ctx.next_id("g")
-        ctx.evidence[gid] = Evidence(source_type="knowledge_db", source_id=gid, description=f"glossary: {entry.id}",
-                                     content=entry.model_dump(), execution_status="success",
-                                     citation={"source": "knowledge_db", "filename": "glossary.json"})
-        return _dump({"evidence_id": gid, **entry.model_dump()})
+        a = {"term": term}
+        return commit_glossary(a, compute_glossary(a))
 
     def tool_analyze(operation: str, evidence_id: str, params: dict[str, Any] | None = None) -> str:
         params = dict(params or {})
@@ -340,12 +408,12 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                                              "seconds_from_start": s.agent_inv_timeout_sec}})
 
     def tool_metric(text: str) -> str:
-        ctx.emit("tool", {"name": "find_metric", "summary": text})
-        return _dump({"candidates": [m.model_dump() for m in find_metrics(text, ctx.kb)]})
+        a = {"text": text}
+        return commit_metric(a, compute_metric(a))
 
     def tool_period(text: str) -> str:
-        ctx.emit("tool", {"name": "resolve_period", "summary": text})
-        return _dump({"periods": [p.model_dump() for p in resolve_periods(text, ctx.kb, ctx.as_of)]})
+        a = {"text": text}
+        return commit_period(a, compute_period(a))
 
     def tool_clarify(question: str, options: list[str] | None = None) -> str:
         return "ok"
