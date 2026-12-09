@@ -20,6 +20,7 @@ class KnowledgeBase:
         metrics: list[dict[str, Any]] | None = None,
         time_expressions: dict[str, Any] | None = None,
         draft_aliases: set[tuple[str, int | str, str]] | None = None,
+        units: dict[str, Any] | None = None,
     ) -> None:
         self.schema = schema
         self.entities = entities
@@ -29,6 +30,7 @@ class KnowledgeBase:
         self.metrics = metrics or []
         self.time_expressions = time_expressions or {}
         self.draft_aliases = draft_aliases or set()
+        self.units = units or {}
 
     def table_names(self) -> frozenset[str]:
         return frozenset(self.schema["tables"])
@@ -92,4 +94,5 @@ def load_knowledge_base(directory: Path = DEFAULT_KB_DIR) -> KnowledgeBase:
         metrics=(metrics_doc or {}).get("metrics", []),
         time_expressions=_read_optional(directory / "time_expressions.json") or {},
         draft_aliases=draft,
+        units=_read_optional(directory / "units.json") or {},
     )

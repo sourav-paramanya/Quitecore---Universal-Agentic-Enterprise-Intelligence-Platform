@@ -72,6 +72,22 @@ class EntityRef(_Model):
     id: int | str
 
 
+class SourceComparison(_Model):
+    """A document figure set against a data figure for the same measure; the verdict is always set by code."""
+
+    claim: str
+    document_ref: str
+    document_quote: str
+    document_values: list[float]
+    document_unit: str
+    document_period: str | None = None
+    data_ref: str
+    data_value: float
+    data_unit: str
+    data_period: str
+    verdict: Literal["agree", "differ", "not_comparable"] | None = None
+
+
 class FinalAnswer(_Model):
     route: Route
     execution_mode: ExecutionMode | None
@@ -83,6 +99,7 @@ class FinalAnswer(_Model):
     evidence_refs: list[str] = []
     limitations: list[str] = []
     interpreted_query: str = ""  # the question as understood (English, resolved entities/metric/period)
+    source_comparisons: list[SourceComparison] = []
 
 
 class CalculationEntry(_Model):

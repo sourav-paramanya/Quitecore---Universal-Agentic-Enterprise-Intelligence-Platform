@@ -51,3 +51,13 @@ def test_budget_sql_flag():
 def test_interpreted_query_default_empty():
     a = FinalAnswer(route="rag", execution_mode=None, status="supported", language="en", answer_text="x")
     assert a.interpreted_query == ""
+
+
+def test_final_answer_source_comparisons_default_empty():
+    from app.agent.models import SourceComparison
+
+    a = FinalAnswer(route="hybrid", execution_mode="multi", status="supported", language="en", answer_text="x")
+    assert a.source_comparisons == []
+    c = SourceComparison(claim="Chevron share", document_ref="d1", document_quote="55% to 60%", document_values=[55, 60],
+                         document_unit="%", data_ref="c1", data_value=53.3, data_unit="%", data_period="2026-09")
+    assert c.verdict is None and c.document_period is None

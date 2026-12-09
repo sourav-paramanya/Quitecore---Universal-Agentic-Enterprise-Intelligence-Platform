@@ -1,0 +1,49 @@
+{
+  "_note": "DRAFT unit table: canonical units and the ways documents, data and users write them. Two figures are compared only when both map to the same canonical unit; nothing is converted. Awaiting EMRD review.",
+  "status": "draft",
+  "units": {
+    "MMCFD": [
+      "mmcfd",
+      "mmscfd",
+      "million cubic feet per day",
+      "million standard cubic feet per day",
+      "এমএমসিএফডি"
+    ],
+    "MT": [
+      "mt",
+      "metric ton",
+      "metric tons",
+      "metric tonne",
+      "metric tonnes",
+      "tonne",
+      "tonnes",
+      "ton",
+      "tons",
+      "টন",
+      "মেট্রিক টন"
+    ],
+    "BBL": [
+      "bbl",
+      "barrel",
+      "barrels",
+      "ব্যারেল"
+    ],
+    "MW": [
+      "mw",
+      "megawatt",
+      "megawatts",
+      "মেগাওয়াট"
+    ],
+    "%": [
+      "%",
+      "percent",
+      "per cent",
+      "percentage",
+      "শতাংশ"
+    ],
+    "MMCF": [
+      "mmcf",
+      "million cubic feet"
+    ]
+  }
+}
