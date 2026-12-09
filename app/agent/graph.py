@@ -4,6 +4,7 @@ Only `turns` (the conversation history) persists between questions, in a SQLite 
 keyed by conversation_id; every other state field is reset by each question's input.
 """
 
+import hashlib
 import json
 import logging
 import re
@@ -140,9 +141,15 @@ class ModelTimeout(Exception):
     """A model call was still running when the remaining time budget ran out."""
 
 
-_PER_REQUEST_TIMEOUT_PROVIDERS = {"openai", "openai_compatible", "anthropic"}
+_PER_REQUEST_TIMEOUT_PROVIDERS = {"openai", "openai_compatible", "opencode_go", "anthropic"}
 RATE_LIMIT_BACKOFF = (2.0, 5.0, 10.0)  # seconds before each retry of a rate-limited model call
 COVERAGE_TTL_SEC = 300  # how long a table's latest data date is reused
+
+
+def _opencode_session_id(conversation_id: str) -> str:
+    """Return a stable OpenCode session ID without exposing the application's conversation ID."""
+    digest = hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()[:32]
+    return f"ses_{digest}"
 
 
 def _no_data_answer(bundle: Any, newest: date, language: str) -> FinalAnswer:
@@ -162,14 +169,18 @@ def _is_rate_limit(err: BaseException) -> bool:
             or getattr(err, "code", None) == 429)
 
 
-def _call_model(bound: Any, messages: list, timeout: float, pass_timeout: bool) -> AIMessage:
+def _call_model(bound: Any, messages: list, timeout: float, pass_timeout: bool,
+                invoke_kwargs: dict[str, Any] | None = None) -> AIMessage:
     """Run one model call; wait at most `timeout` seconds. A call still running is abandoned (its result is ignored;
     the provider's own request timeout ends the HTTP request where the SDK supports a per-request timeout)."""
     box: dict[str, Any] = {}
 
     def run() -> None:
         try:
-            box["reply"] = bound.invoke(messages, timeout=timeout) if pass_timeout else bound.invoke(messages)
+            kwargs = dict(invoke_kwargs or {})
+            if pass_timeout:
+                kwargs["timeout"] = timeout
+            box["reply"] = bound.invoke(messages, **kwargs)
         except BaseException as err:  # re-raised in the caller's thread
             box["error"] = err
 
@@ -318,7 +329,7 @@ class Assistant:
         language = _answer_language(message, self.kb)
         emit("progress", {"message": "প্রশ্নটি বিশ্লেষণ করা হচ্ছে" if language == "bn" else "Analysing the question"})
 
-        graph = self._build_graph(ctx, usage, as_of, language, cancel, by_tier)
+        graph = self._build_graph(ctx, usage, as_of, language, cancel, by_tier, conversation_id)
         try:
             out = graph.invoke(
                 {"question": message, "messages": [], "answer": None, "repair_used": False, "nudged": False,
@@ -372,7 +383,8 @@ class Assistant:
     # ---------------------------------------------------------------------------------------------
 
     def _build_graph(self, ctx: ToolContext, usage: dict[str, int], as_of: date, language: str,
-                     cancel: threading.Event | None = None, by_tier: dict[str, dict[str, int]] | None = None):
+                     cancel: threading.Event | None = None, by_tier: dict[str, dict[str, int]] | None = None,
+                     conversation_id: str = ""):
         by_tier = by_tier if by_tier is not None else {t: {"input_tokens": 0, "output_tokens": 0} for t in ("fast", "reasoning")}
         tools = build_tools(ctx)
         by_name = {t.name: t for t in tools}
@@ -402,11 +414,6 @@ class Assistant:
                 raise AskCancelled()
 
         s = self.settings
-        try:
-            from app.llm.factory import resolve_provider
-            pass_timeout = resolve_provider(s) in _PER_REQUEST_TIMEOUT_PROVIDERS
-        except ValueError:  # no model configured (tests with a scripted model)
-            pass_timeout = False
 
         def agent(state: _State) -> dict:
             check_cancel()
@@ -428,13 +435,22 @@ class Assistant:
                 notice = True
             model = self.reasoning_model if ctx.investigating else self.model
             tier_timeout = s.agent_inv_timeout_sec if ctx.investigating else s.agent_timeout_sec
+            tier = "reasoning" if ctx.investigating else "fast"
+            try:
+                from app.llm.factory import resolve_provider, tier_model
+                provider = resolve_provider(s, tier_model(s, tier))
+            except ValueError:  # no model configured (tests with a scripted model)
+                provider = None
+            pass_timeout = provider in _PER_REQUEST_TIMEOUT_PROVIDERS
+            invoke_kwargs = ({"extra_headers": {"x-opencode-session": _opencode_session_id(conversation_id)}}
+                             if provider == "opencode_go" else {})
             timeout = max(0.001, min(tier_timeout, remaining))
             ctx.budget.turns += 1
             bound = model.bind_tools(submit_only if forced else tools)
             waits = list(RATE_LIMIT_BACKOFF)
             while True:
                 try:
-                    reply = _call_model(bound, messages, timeout, pass_timeout)
+                    reply = _call_model(bound, messages, timeout, pass_timeout, invoke_kwargs)
                     break
                 except AskCancelled:
                     raise

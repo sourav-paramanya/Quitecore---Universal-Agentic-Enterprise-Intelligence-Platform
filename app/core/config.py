@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LLMProvider = Literal["openai", "anthropic", "google_genai", "openai_compatible"]
+LLMProvider = Literal["openai", "anthropic", "google_genai", "openai_compatible", "opencode_go"]
 
 
 class Settings(BaseSettings):
@@ -20,8 +20,13 @@ class Settings(BaseSettings):
     # LLM
     llm_provider: LLMProvider | None = None  # optional: follows from the model name (see app/llm/factory.py)
     llm_model: str = ""  # one model for both tiers; FAST_/REASONING_LLM_MODEL override per tier
-    llm_api_key: str | None = None
-    llm_base_url: str | None = None
+    llm_api_key: str | None = None  # universal fallback; a provider-specific key below wins
+    llm_base_url: str | None = None  # used only for openai_compatible
+    openai_api_key: str | None = None
+    anthropic_api_key: str | None = None
+    gemini_api_key: str | None = None
+    opencode_api_key: str | None = None
+    opencode_base_url: str | None = None  # overrides the default OpenCode Go endpoint
     fast_llm_model: str = ""
     reasoning_llm_model: str = ""
     llm_temperature: float = 0.0

@@ -23,6 +23,24 @@ def test_investigation_settings_defaults():
     assert (s.agent_inv_max_turns, s.agent_inv_max_sql, s.agent_inv_timeout_sec, s.agent_inv_max_input_tokens, s.agent_forced_min_sec) == (14, 12, 90, 400000, 10)
 
 
+def test_provider_keys_default_to_none(monkeypatch):
+    # the defaults, whatever keys the developer's shell happens to export
+    for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENCODE_API_KEY", "OPENCODE_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    s = Settings(_env_file=None)
+    assert (s.openai_api_key, s.anthropic_api_key, s.gemini_api_key, s.opencode_api_key, s.opencode_base_url) == (
+        None, None, None, None, None)
+
+
+def test_provider_keys_read_from_env(monkeypatch):
+    for name, value in {"OPENAI_API_KEY": "o", "ANTHROPIC_API_KEY": "a", "GEMINI_API_KEY": "g",
+                        "OPENCODE_API_KEY": "oc", "OPENCODE_BASE_URL": "https://x.invalid/v1"}.items():
+        monkeypatch.setenv(name, value)
+    s = Settings(_env_file=None)
+    assert (s.openai_api_key, s.anthropic_api_key, s.gemini_api_key, s.opencode_api_key, s.opencode_base_url) == (
+        "o", "a", "g", "oc", "https://x.invalid/v1")
+
+
 def test_cors_origin_list_splits_and_strips():
     s = Settings(_env_file=None, cors_origins=" http://a.test , ,http://b.test")
     assert s.cors_origin_list == ["http://a.test", "http://b.test"]

@@ -15,6 +15,7 @@ def settings(**kw) -> Settings:
     [
         ("openai", "ChatOpenAI"),
         ("openai_compatible", "ChatOpenAI"),
+        ("opencode_go", "ChatOpenAI"),
         ("anthropic", "ChatAnthropic"),
         ("google_genai", "ChatGoogleGenerativeAI"),
     ],
@@ -38,12 +39,24 @@ def test_openai_compatible_passes_base_url():
     assert make_chat_model(s, "fast").openai_api_base == "https://example.invalid/v1"
 
 
+def test_opencode_go_uses_its_default_base_url():
+    s = settings(llm_provider="opencode_go")
+    m = make_chat_model(s, "fast")
+    assert m.openai_api_base == "https://opencode.ai/inference/go/openai/v1"
+    assert m.default_headers["User-Agent"] == "Quitecore/0.1.0"
+
+
+def test_opencode_go_base_url_can_be_overridden():
+    s = settings(llm_provider="opencode_go", opencode_base_url="https://proxy.invalid/v1")
+    assert make_chat_model(s, "fast").openai_api_base == "https://proxy.invalid/v1"
+
+
 def test_factory_rejects_empty_model():
     with pytest.raises(ValueError, match="FAST_LLM_MODEL is not set"):
         make_chat_model(settings(llm_provider="openai", fast_llm_model=""), "fast")
 
 
-@pytest.mark.parametrize("provider", ["openai", "anthropic", "google_genai"])
+@pytest.mark.parametrize("provider", ["openai", "openai_compatible", "opencode_go", "anthropic", "google_genai"])
 def test_factory_sets_timeout_and_retries(provider):
     m = make_chat_model(settings(llm_provider=provider, agent_timeout_sec=60), "fast")
     assert m.max_retries == 1
@@ -144,3 +157,33 @@ def test_tier_models_accept_the_prefix_too():
     s = Settings(_env_file=None, llm_model="gemini/gemini-3.5-flash-lite", reasoning_llm_model="gemini/gemini-2.5-pro",
                  llm_api_key="dummy")
     assert str(make_chat_model(s, "reasoning").model).removeprefix("models/") == "gemini-2.5-pro"
+
+
+@pytest.mark.parametrize("prefix", ["opencode_go", "opencode-go", "opencode"])
+def test_opencode_go_prefix_selects_provider_and_is_stripped(prefix):
+    s = Settings(_env_file=None, llm_model=f"{prefix}/deepseek-v4.1-flash", opencode_api_key="dummy")
+    assert resolve_provider(s) == "opencode_go"
+    m = make_chat_model(s, "fast")
+    assert m.model_name == "deepseek-v4.1-flash" and m.openai_api_base == "https://opencode.ai/inference/go/openai/v1"
+
+
+# ---- provider-specific API keys -------------------------------------------------------------------
+
+def test_provider_specific_key_wins_over_llm_api_key():
+    s = settings(llm_provider="openai", openai_api_key="provider-key", llm_api_key="generic-key")
+    assert make_chat_model(s, "fast").openai_api_key.get_secret_value() == "provider-key"
+
+
+def test_llm_api_key_is_the_fallback():
+    s = settings(llm_provider="openai", llm_api_key="generic-key")
+    assert make_chat_model(s, "fast").openai_api_key.get_secret_value() == "generic-key"
+
+
+@pytest.mark.parametrize("provider,field,attr", [
+    ("anthropic", "anthropic_api_key", "anthropic_api_key"),
+    ("google_genai", "gemini_api_key", "google_api_key"),
+    ("opencode_go", "opencode_api_key", "openai_api_key"),
+])
+def test_each_provider_uses_its_own_key(provider, field, attr):
+    s = settings(llm_provider=provider, **{field: "provider-key"})
+    assert getattr(make_chat_model(s, "fast"), attr).get_secret_value() == "provider-key"

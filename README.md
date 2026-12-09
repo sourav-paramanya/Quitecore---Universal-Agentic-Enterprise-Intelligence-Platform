@@ -107,7 +107,7 @@ python -m venv venv
 venv/Scripts/activate            # Windows (Git Bash: source venv/Scripts/activate); Linux/macOS: source venv/bin/activate
 pip install -e ".[dev]"
 
-# 2. Configure: copy the example and fill in LLM_MODEL, LLM_API_KEY, SQL_DATABASE_URI
+# 2. Configure: copy the example and fill in LLM_MODEL, an API key, and SQL_DATABASE_URI
 cp .env.example .env
 
 # 3. Index the documents in data/docs (once, and again whenever documents change)
@@ -120,9 +120,12 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Only `provider/model` and its key are needed for the LLM, e.g. `LLM_MODEL=gemini/gemini-3.5-flash-lite` and
-`LLM_API_KEY=...` (prefixes: `gemini`/`google`, `openai`, `anthropic`/`claude`, `openai_compatible`). The prefix may be
-left out when the name tells the provider (`gemini-*`, `claude-*`, `gpt-*`/`o*`). For another OpenAI-compatible service
-use `openai_compatible/<model>` and set `LLM_BASE_URL`; see `.env.example` for every setting.
+`LLM_API_KEY=...` (prefixes: `gemini`/`google`, `openai`, `anthropic`/`claude`, `opencode-go`/`opencode_go`/`opencode`,
+`openai_compatible`). The prefix may be left out when the name tells the provider (`gemini-*`, `claude-*`, `gpt-*`/`o*`).
+A provider-specific key (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENCODE_API_KEY`) wins over
+`LLM_API_KEY`. OpenCode Go uses its own endpoint by default (`OPENCODE_BASE_URL` overrides it); for another
+OpenAI-compatible service use `openai_compatible/<model>` and set `LLM_BASE_URL`; see `.env.example` for every setting.
+OpenCode Go requests send the required stable per-conversation session header automatically.
 
 With conda, use the project's environment instead of step 1: `conda activate ./venv` (it is a conda environment), or
 create one with `conda create -n quitecore python=3.12 -y && conda activate quitecore && pip install -e ".[dev]"`.

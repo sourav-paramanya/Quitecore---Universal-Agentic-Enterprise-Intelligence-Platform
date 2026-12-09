@@ -1,6 +1,29 @@
 import logging
 
 from conftest import AS_OF, SQL_23, ai, submit, tc
+from app.agent.graph import _call_model, _opencode_session_id
+
+
+def test_opencode_headers_are_forwarded_with_request_timeout():
+    class Bound:
+        kwargs = None
+
+        def invoke(self, messages, **kwargs):
+            self.kwargs = kwargs
+            return ai(content="ok")
+
+    bound = Bound()
+    headers = {"x-opencode-session": _opencode_session_id("conversation-1")}
+    reply = _call_model(bound, [], 12, True, {"extra_headers": headers})
+    assert reply.content == "ok"
+    assert bound.kwargs == {"extra_headers": headers, "timeout": 12}
+
+
+def test_opencode_session_id_is_stable_and_does_not_expose_conversation_id():
+    first = _opencode_session_id("user-123/session-456")
+    assert first == _opencode_session_id("user-123/session-456")
+    assert first.startswith("ses_") and "user-123" not in first
+    assert first != _opencode_session_id("user-123/session-789")
 
 
 def test_simple_sql_question_two_llm_calls(make_assistant):
