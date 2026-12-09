@@ -96,3 +96,13 @@ def test_request_validation_422(make_client):
 def test_api_returns_calculations(make_client):
     body = make_client().post("/chat/sync", json=BODY, headers={"X-API-Key": KEY}).json()
     assert body["calculations"] == []
+
+
+def test_demo_page_served_without_key(make_client):
+    r = make_client().get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "<title>" in r.text and "/chat" in r.text and "X-API-Key" in r.text
+
+
+def test_sync_payload_has_block_data(make_client):
+    assert make_client().post("/chat/sync", json=BODY, headers={"X-API-Key": KEY}).json()["block_data"] == {}

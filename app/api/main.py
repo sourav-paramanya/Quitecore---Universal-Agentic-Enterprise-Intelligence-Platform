@@ -6,7 +6,10 @@ import logging
 import threading
 from collections.abc import Callable
 
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
@@ -15,6 +18,7 @@ from app.core.config import Settings, get_settings
 
 log = logging.getLogger("quitecore.api")
 FAILURE = "The assistant failed to answer; please try again."
+DEMO_PAGE = Path(__file__).resolve().parents[1] / "static" / "index.html"
 
 
 class ChatRequest(BaseModel):
@@ -43,6 +47,11 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         if x_api_key != expected:
             raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
 
+    @app.get("/", include_in_schema=False)
+    def demo_page() -> FileResponse:
+        """A single demo page for trying the API (the real UI lives in a separate repo)."""
+        return FileResponse(DEMO_PAGE, media_type="text/html; charset=utf-8")
+
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok"}
@@ -56,7 +65,7 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
             raise HTTPException(status_code=500, detail=FAILURE)
         return {"answer": reply.answer.model_dump(), "usage": reply.usage, "latency_ms": reply.latency_ms,
                 "calculations": [c.model_dump() for c in reply.calculations],
-                "investigation_started": reply.investigation_started}
+                "investigation_started": reply.investigation_started, "block_data": reply.block_data}
 
     @app.post("/chat", dependencies=[Depends(require_key)])
     async def chat(req: ChatRequest) -> EventSourceResponse:

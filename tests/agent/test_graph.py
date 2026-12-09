@@ -372,3 +372,12 @@ def test_missing_citation_alone_is_not_partial(make_assistant):
     assert r.answer.status == "supported"
     assert not any("could not be verified" in l for l in r.answer.limitations)
     assert [(i.filename, i.page) for b in r.answer.blocks if b.type == "citations" for i in b.items] == [("emrd.pdf", 8)]
+
+
+def test_chart_blocks_get_their_data(make_assistant):
+    sql = "SELECT org_id, sale FROM oil_sale ORDER BY org_id"
+    chart = {"type": "chart", "chart": "bar", "x": "org_id", "y": ["sale"], "evidence_ref": "q1", "title": "Sales by company"}
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": sql, "purpose": "x"}, 1)),
+                           ai(submit(2, "Padma sold 100 MT and Jamuna 50 MT.", execution_mode="multi", blocks=[chart]))])
+    r = a.ask("c1", "Sales by company?", as_of=AS_OF)
+    assert r.block_data == {"q1": {"columns": ["org_id", "sale"], "rows": [[23, 100.0], [24, 50.0]]}}

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quitecore assistant demo</title>
+<style>
+/* Demo page only: the production UI is built in a separate repo against this API. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111418);--ink:light-dark(#14181d,#e6e9ee);--muted:light-dark(#5b6673,#9aa5b3);
+  --line:light-dark(#dde2e8,#2b323b);--soft:light-dark(#f4f6f8,#1a1f26);--ok:#1f8a4c;--warn:#b26a00;--bad:#b3261e;--acc:#2457d6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"Noto Sans Bengali","Segoe UI",sans-serif}
+header,main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+textarea{width:100%;min-height:64px;resize:vertical}
+button{cursor:pointer;min-height:40px}button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.muted{color:var(--muted);font-size:13px}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}
+.turn .q{font-weight:600;margin-bottom:6px}
+.events{font-size:13px;color:var(--muted);margin:6px 0;padding-left:18px}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid currentColor;margin-right:6px}
+.supported,.agree{color:var(--ok)}.partial,.differ,.not_comparable{color:var(--warn)}.not_found,.ambiguous,.error{color:var(--bad)}
+.metrics{display:flex;gap:10px;flex-wrap:wrap}
+.metric{background:var(--soft);border-radius:8px;padding:10px 14px}.metric b{display:block;font-size:22px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+svg{width:100%;height:220px;background:var(--soft);border-radius:6px}
+details{margin-top:8px}summary{cursor:pointer;color:var(--muted);font-size:13px}
+pre{white-space:pre-wrap;font-size:12px;background:var(--soft);padding:8px;border-radius:6px}
+.ans h2,.ans h3{font-size:16px;margin:10px 0 4px}.ans p{margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Quitecore assistant — demo</h1>
+  <div class="row">
+    <label>API key <input id="key" type="password" autocomplete="off" placeholder="X-API-Key"></label>
+    <span class="muted">Conversation <code id="conv"></code></span>
+    <button id="new" type="button">New conversation</button>
+  </div>
+  <p class="muted">Test page for the backend API (POST /chat, server-sent events). Ask in Bangla, English or Banglish.</p>
+</header>
+<main>
+  <form id="ask" class="card">
+    <textarea id="q" placeholder="যেমন: গতকাল পদ্মা অয়েলের মোট বিক্রি কত? / What was the national gas supply last month?"></textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button id="send" class="primary" type="submit">Ask</button></div>
+  </form>
+  <div id="turns"></div>
+</main>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const num = (v) => typeof v === "number" ? v.toLocaleString(undefined, {maximumFractionDigits: 2}) : esc(v);
+const store = {get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+               set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} }};
+const newConv = () => { const id = "demo-" + Math.random().toString(36).slice(2, 10); store.set("conv", id); $("conv").textContent = id; };
+$("key").value = store.get("key") || "";
+$("key").addEventListener("change", () => store.set("key", $("key").value));
+if (store.get("conv")) $("conv").textContent = store.get("conv"); else newConv();
+$("new").addEventListener("click", () => { newConv(); $("turns").innerHTML = ""; });
+
+function md(text) {  // tiny Markdown: headings, bullets, bold, paragraphs (escaped first)
+  const out = []; let list = false;
+  for (const raw of esc(text).split(/\r?\n/)) {
+    const line = raw.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    const h = line.match(/^(#{1,3})\s+(.*)$/), b = line.match(/^\s*[-*]\s+(.*)$/);
+    if (b) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${b[1]}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    if (h) out.push(`<h${h[1].length + 1}>${h[2]}</h${h[1].length + 1}>`);
+    else if (line.trim()) out.push(`<p>${line}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
+function table(columns, rows) {
+  const numeric = columns.map((_, i) => rows.length > 0 && rows.every((r) => r[i] === null || typeof r[i] === "number"));
+  const head = columns.map((c, i) => `<th class="${numeric[i] ? "n" : ""}">${esc(c)}</th>`).join("");
+  const body = rows.map((r) => `<tr>${r.map((c) => `<td class="${typeof c === "number" ? "n" : ""}">${c === null ? "" : num(c)}</td>`).join("")}</tr>`).join("");
+  return `<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function chart(b, data) {
+  if (!data) return `<p class="muted">Chart “${esc(b.title)}”: no data sent for ${esc(b.evidence_ref)}.</p>`;
+  const xi = data.columns.indexOf(b.x), yi = data.columns.indexOf(b.y[0]);
+  const pts = data.rows.map((r) => [String(r[xi]), Number(r[yi])]).filter((p) => isFinite(p[1]));
+  if (!pts.length) return "";
+  const W = 900, H = 220, P = 30, max = Math.max(...pts.map((p) => p[1]), 0), min = Math.min(...pts.map((p) => p[1]), 0);
+  const sy = (v) => H - P - ((v - min) / ((max - min) || 1)) * (H - 2 * P), step = (W - 2 * P) / pts.length;
+  let marks = "";
+  if (b.chart === "line") {
+    const path = pts.map((p, i) => `${P + step * (i + 0.5)},${sy(p[1])}`).join(" ");
+    marks = `<polyline fill="none" stroke="var(--acc)" stroke-width="2.5" points="${path}"/>`;
+  } else {
+    marks = pts.map((p, i) => `<rect x="${P + step * i + step * 0.15}" y="${sy(Math.max(p[1], 0))}" width="${step * 0.7}"
+      height="${Math.abs(sy(p[1]) - sy(0))}" fill="var(--acc)"><title>${esc(p[0])}: ${num(p[1])}</title></rect><text x="${P + step * (i + 0.5)}" y="${sy(Math.max(p[1], 0)) - 5}" font-size="11" text-anchor="middle" fill="currentColor">${num(p[1])}</text>`).join("");
+  }
+  const labels = pts.length <= 14 ? pts.map((p, i) => `<text x="${P + step * (i + 0.5)}" y="${H - 8}" font-size="11"
+    text-anchor="middle" fill="currentColor">${esc(p[0])}</text>`).join("") : "";
+  return `<p class="muted">${esc(b.title || b.y.join(", "))}</p><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${marks}${labels}</svg>`;
+}
+
+function render(final, el) {
+  const a = final.answer, data = final.block_data || {};
+  const parts = [`<div><span class="badge ${esc(a.status)}">${esc(a.status)}</span><span class="badge">${esc(a.route)}</span>` +
+    (a.execution_mode ? `<span class="badge">${esc(a.execution_mode)}</span>` : "") +
+    (final.investigation_started ? `<span class="badge">investigation started</span>` : "") + `</div>`];
+  if (a.interpreted_query) parts.push(`<p class="muted">Interpreted as: ${esc(a.interpreted_query)}</p>`);
+  parts.push(`<div class="ans">${md(a.answer_text)}</div>`);
+  const metrics = a.blocks.filter((b) => b.type === "metric_card");
+  if (metrics.length) parts.push(`<div class="metrics">${metrics.map((b) => `<div class="metric">${esc(b.label)}<b>${num(b.value)} ${esc(b.unit)}</b>
+    <span class="muted">${esc(b.period || "")} · ${esc(b.evidence_ref)}</span></div>`).join("")}</div>`);
+  for (const b of a.blocks) {
+    if (b.type === "table") parts.push(table(b.columns, b.rows));
+    if (b.type === "chart") parts.push(chart(b, data[b.evidence_ref]));
+    if (b.type === "text") parts.push(`<div class="ans">${md(b.markdown)}</div>`);
+    if (b.type === "citations") parts.push(`<p class="muted">Sources: ${b.items.map((i) => esc(i.filename) + (i.page ? " p." + i.page : "")).join("; ")}</p>`);
+  }
+  if (a.source_comparisons?.length) parts.push(`<h3>Document vs data</h3>` + table(["claim", "document", "data", "verdict"],
+    a.source_comparisons.map((c) => [c.claim, `"${c.document_quote}" (${c.document_ref})`, `${num(c.data_value)} ${c.data_unit} · ${c.data_period}`, c.verdict || ""])));
+  if (a.limitations?.length) parts.push(`<h3>Limitations</h3><ul>${a.limitations.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`);
+  if (final.calculations?.length) parts.push(`<details><summary>Calculations (${final.calculations.length})</summary>` +
+    table(["ref", "operation", "inputs", "result"], final.calculations.map((c) => [c.evidence_ref, c.operation, c.inputs.join(", "),
+      typeof c.result === "object" ? JSON.stringify(c.result) : c.result])) + `</details>`);
+  parts.push(`<p class="muted">${num(final.latency_ms / 1000)} s · tokens in ${num(final.usage?.input_tokens)} / out ${num(final.usage?.output_tokens)}</p>`);
+  parts.push(`<details><summary>Raw response</summary><pre>${esc(JSON.stringify(final, null, 2))}</pre></details>`);
+  el.innerHTML = parts.join("");
+}
+
+async function ask(question) {
+  const card = document.createElement("div");
+  card.className = "card turn";
+  card.innerHTML = `<div class="q">${esc(question)}</div><ol class="events"></ol><div class="out muted">Working…</div>`;
+  $("turns").prepend(card);
+  const events = card.querySelector(".events"), out = card.querySelector(".out");
+  const note = (t) => { const li = document.createElement("li"); li.textContent = t; events.appendChild(li); };
+  const res = await fetch("/chat", {method: "POST", headers: {"Content-Type": "application/json", "X-API-Key": $("key").value},
+    body: JSON.stringify({conversation_id: $("conv").textContent, message: question})});
+  if (!res.ok) { out.className = "out error"; out.textContent = `HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`; return; }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    const chunks = buf.split(/\r?\n\r?\n/);
+    buf = chunks.pop();
+    for (const chunk of chunks) {
+      let kind = "message"; const data = [];
+      for (const line of chunk.split(/\r?\n/)) {
+        if (line.startsWith("event:")) kind = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+      }
+      if (!data.length) continue;
+      let payload; try { payload = JSON.parse(data.join("\n")); } catch { payload = {message: data.join("\n")}; }
+      if (kind === "progress") note(payload.message + (payload.plan ? ": " + payload.plan.join(" → ") : ""));
+      else if (kind === "tool") note(`${payload.name}: ${payload.summary}`);
+      else if (kind === "final_answer") { out.className = "out"; render(payload, out); }
+      else if (kind === "error") { out.className = "out error"; out.textContent = payload.message; }
+    }
+  }
+}
+
+$("ask").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) return;
+  $("send").disabled = true;
+  try { await ask(q); $("q").value = ""; }
+  catch (err) { const d = document.createElement("div"); d.className = "card error"; d.textContent = String(err); $("turns").prepend(d); }
+  finally { $("send").disabled = false; }
+});
+}
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@ import sqlite3
 import threading
 import time
 from datetime import date
+from decimal import Decimal
 from typing import Any, Callable, TypedDict
 
 import sqlalchemy
@@ -157,6 +158,22 @@ def _calc_inputs(ev: Evidence) -> list[str]:
     return list(dict.fromkeys(i for i in ids if i))
 
 
+BLOCK_DATA_ROWS = 500
+
+
+def build_block_data(answer: FinalAnswer, results: dict[str, Any]) -> dict[str, dict]:
+    """The result tables that chart blocks refer to (charts name columns only)."""
+    out: dict[str, dict] = {}
+    for b in answer.blocks:
+        ref = getattr(b, "evidence_ref", None)
+        if getattr(b, "type", None) == "chart" and ref in results and ref not in out:
+            res = results[ref]
+            rows = [[float(c) if isinstance(c, Decimal) else c if isinstance(c, (int, float, str)) or c is None else str(c)
+                     for c in r] for r in res.rows[:BLOCK_DATA_ROWS]]
+            out[ref] = {"columns": list(res.columns), "rows": rows}
+    return out
+
+
 def build_calculation_log(answer: FinalAnswer, evidence: dict[str, Evidence],
                           results: dict[str, Any]) -> list[CalculationEntry]:
     """Calculations behind a multi-step answer: those it cites plus, transitively, the calculations they used.
@@ -193,6 +210,7 @@ class AssistantReply(BaseModel):
     llm_calls: int
     investigation_started: bool = False
     calculations: list[CalculationEntry] = []
+    block_data: dict[str, dict] = {}  # chart evidence tables, so a UI can draw charts (rows capped)
 
 
 class _State(TypedDict, total=False):
@@ -275,10 +293,11 @@ class Assistant:
         reply = AssistantReply(answer=answer, evidence=ctx.evidence, usage=usage,
                                latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns,
                                investigation_started=ctx.investigating,
-                               calculations=build_calculation_log(answer, ctx.evidence, ctx.results))
+                               calculations=build_calculation_log(answer, ctx.evidence, ctx.results),
+                               block_data=build_block_data(answer, ctx.results))
         emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms,
                               "calculations": [c.model_dump() for c in reply.calculations],
-                              "investigation_started": reply.investigation_started})
+                              "investigation_started": reply.investigation_started, "block_data": reply.block_data})
         log.info("ask %s", json.dumps({
             "conversation_id": conversation_id, "query": message, "interpreted_query": answer.interpreted_query,
             "status": answer.status, "route": answer.route,
