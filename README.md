@@ -136,7 +136,7 @@ docker build -t quitecore .
 docker run --env-file .env -p 8000:8000 -v ./data:/app/data -v quitecore-models:/models quitecore
 ```
 
-`data/` holds the app state, the document index and the source documents. `/models` caches the embedding model, which is downloaded on first start. `knowledge_db/` is baked into the image; mount a volume over `/app/knowledge_db` to change vocabulary without a rebuild.
+`data/` holds the app state, the document index and the source documents. The container runs as uid 1000, so on a Linux host make the folder writable first: `mkdir -p data && sudo chown -R 1000:1000 ./data` (Docker Desktop on Windows/macOS needs no change). `/models` caches the embedding model, which is downloaded on first start. `knowledge_db/` is baked into the image; mount a volume over `/app/knowledge_db` to change vocabulary without a rebuild.
 
 ## Technology
 

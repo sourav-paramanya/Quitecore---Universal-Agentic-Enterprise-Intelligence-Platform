@@ -35,3 +35,20 @@ def test_configure_logging_is_idempotent_and_sets_level():
     finally:
         root.handlers[:] = before[0]
         root.setLevel(before[1])
+
+
+def test_bangla_survives_a_non_utf8_stream():
+    import io
+
+    from app.core.logging import Utf8StreamHandler
+
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline=chr(10))
+    handler = Utf8StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    rec = logging.LogRecord("quitecore.agent", logging.INFO, __file__, 1, "ask", None, None)
+    rec.fields = {"query": "গতকাল বিক্রি কত?"}
+    stream.write("before\n")
+    handler.emit(rec)
+    stream.flush()
+    out = stream.buffer.getvalue().decode("utf-8")
+    assert out.startswith("before\n") and "গতকাল বিক্রি কত?" in out

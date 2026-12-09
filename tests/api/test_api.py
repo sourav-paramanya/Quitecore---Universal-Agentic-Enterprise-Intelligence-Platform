@@ -277,3 +277,87 @@ def test_readme_documents_every_route(make_client):
     readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
     routes = {r.path for r in make_client().app.routes if getattr(r, "include_in_schema", False)}
     assert routes and sorted(p for p in routes if p not in readme) == []
+
+
+# ---- Phase 7 final-review fixes ----------------------------------------------------------------
+
+def _app_with(tmp_path, model, factory_gate=None):
+    eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    with eng.begin() as conn:
+        conn.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
+        conn.execute(text("INSERT INTO oil_sale VALUES (23, 100.0)"))
+    settings = Settings(_env_file=None, app_api_key=KEY)
+
+    def factory():
+        if factory_gate is not None:
+            factory_gate.wait(10)
+        return Assistant(model=model, kb=load_knowledge_base(), engine=eng, store=None, settings=settings,
+                         checkpointer=SqliteSaver(sqlite3.connect(str(tmp_path / "x.sqlite"), check_same_thread=False)))
+    store = ExchangeStore(tmp_path / "x-state.sqlite")
+    return create_app(factory, settings=settings, store=store), store
+
+
+def test_disconnect_mid_question_is_recorded_cancelled(tmp_path):
+    import asyncio
+    import json
+
+    # call 0 runs SQL; the client leaves during the slow call 1 (another SQL step); the agent stops before call 2.
+    # Both finished calls' tokens are known; the answer (call 2) is never produced.
+    steps = scripted()
+    second = AIMessage(content="", tool_calls=[{"name": "run_sql", "args": {"sql": SQL, "purpose": "again"}, "id": "c1b"}],
+                       usage_metadata=USAGE)
+    model = ScriptedChatModel(responses=[steps[0], second, steps[1]], delays={1: 1.0})
+    app, store = _app_with(tmp_path, model)
+
+    async def drive():
+        pending = [{"type": "http.request", "body": json.dumps(BODY).encode(), "more_body": False}]
+        progressed = asyncio.Event()
+
+        async def receive():
+            if pending:
+                return pending.pop(0)
+            await progressed.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.body" and b"event: tool" in message.get("body", b""):
+                progressed.set()
+
+        scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+                 "path": "/chat", "raw_path": b"/chat", "root_path": "", "query_string": b"", "server": ("t", 80),
+                 "client": ("c", 1), "headers": [(b"x-api-key", KEY.encode()), (b"content-type", b"application/json")]}
+        await app(scope, receive, send)
+
+    asyncio.run(drive())
+    wait_until(lambda: store.conversation("c1") != [])
+    e = store.conversation("c1")[0]
+    assert e.outcome == "cancelled" and e.reply is None
+    # the disconnect lands before or during the slow call 1 (timing); either way the answer call never runs and
+    # every finished call's tokens are recorded
+    n = len(model.calls)
+    assert n in (1, 2) and e.usage_by_tier["fast"] == {"input_tokens": 100 * n, "output_tokens": 10 * n}
+
+
+def test_ready_and_usage_do_not_wait_for_a_slow_build(tmp_path):
+    import threading
+    import time
+
+    gate = threading.Event()
+    app, _ = _app_with(tmp_path, ScriptedChatModel(responses=scripted()), factory_gate=gate)
+    try:
+        with TestClient(app) as c:  # warm start begins and blocks on the gate
+            time.sleep(0.1)
+            t0 = time.monotonic()
+            r = c.get("/ready")
+            assert time.monotonic() - t0 < 1.0 and r.json()["checks"]["assistant"] == "starting"
+            t0 = time.monotonic()
+            assert c.get("/usage", headers=H).status_code == 200 and time.monotonic() - t0 < 1.0
+            gate.set()
+    finally:
+        gate.set()
+
+
+def test_readme_docker_explains_data_ownership():
+    from pathlib import Path
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+    assert "chown -R 1000:1000 ./data" in readme

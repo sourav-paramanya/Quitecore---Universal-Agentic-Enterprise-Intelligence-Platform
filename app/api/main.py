@@ -55,7 +55,8 @@ def _sum_tokens(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, i
 
 def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | None = None,
                store: ExchangeStore | None = None) -> FastAPI:
-    lock = threading.Lock()
+    lock = threading.Lock()  # assistant build only (slow: loads the embedding model)
+    store_lock = threading.Lock()  # never wait for the build to read or write exchanges
     holder: dict[str, object] = {}
     build = {"state": "starting"}  # assistant build: starting | ok | failed: <ErrorClass>
 
@@ -83,6 +84,7 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
     def get_assistant() -> Assistant:
         with lock:
             if "a" not in holder:
+                build["state"] = "starting"
                 try:
                     holder["a"] = assistant_factory()
                 except Exception as err:
@@ -93,7 +95,7 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
             return holder["a"]  # type: ignore[return-value]
 
     def get_store() -> ExchangeStore:
-        with lock:
+        with store_lock:
             if "s" not in holder:
                 holder["s"] = store or ExchangeStore(cfg().app_state_path)
             return holder["s"]  # type: ignore[return-value]
@@ -198,17 +200,24 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         cancel = threading.Event()
 
         def work() -> None:
-            # recorded as soon as the answer exists, so a client leaving afterwards cannot turn it into "cancelled"
-            reply = get_assistant().ask(req.conversation_id, req.message, on_event=on_event, cancel=cancel,
-                                        exchange_id=exchange_id)
+            # Both outcomes are recorded here, in the worker thread: the request task itself is cancelled when the
+            # client disconnects, so code after `await` in it may never run. An answer that exists is "answered"
+            # even if the client leaves afterwards.
+            try:
+                reply = get_assistant().ask(req.conversation_id, req.message, on_event=on_event, cancel=cancel,
+                                            exchange_id=exchange_id)
+            except AskCancelled as err:
+                log.info("chat cancelled by client disconnect",
+                         extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.conversation_id}})
+                failed(exchange_id, req, at, "cancelled", err.usage_by_tier or None)
+                raise
             answered(exchange_id, req, at, reply)
 
         async def run() -> None:
             try:
                 await asyncio.to_thread(work)
-            except AskCancelled as err:
-                log.info("chat cancelled by client disconnect")
-                failed(exchange_id, req, at, "cancelled", err.usage_by_tier or None)
+            except AskCancelled:
+                pass  # recorded in work()
             except Exception:
                 log.exception("chat failed")
                 failed(exchange_id, req, at, "error")
