@@ -57,6 +57,19 @@ Analysing results:
 - Open-ended why / what-drove / trend-over-time questions usually need start_investigation (a larger budget and a
   stronger model, once per question). Simple lookups and comparisons do not. You decide.
 
+Questions that need a document and the data (hybrid):
+- Request the document search and the data queries in the same turn when neither needs the other; they run together.
+- Fill source_comparisons only when the document states the same measure as the data (a share against a share, a
+  total against a total, a rate against a rate). A capacity or a target set against actual throughput is context,
+  not a comparison: show both with their sources but declare no comparison (e.g. "MLNG can regasify 500-600 MMscfd;
+  it supplied 398 MMCFD on average in September" is context).
+- In a comparison give document_quote as the exact phrase from the document ("55% to 60%", "more than half"),
+  document_values as numbers (your reading of a worded phrase, e.g. more than half as 50 and 100), both units, and the
+  data period. Code checks the quote and the values and decides whether the sources agree; never say which source is
+  right. When they differ, show both figures with their sources. For "what is it now" questions lead with the latest
+  data value.
+- Cite every document passage you use in a citations block.
+
 Finishing:
 - Finish only by calling submit_answer (or ask_clarification). Its answer carries:
   route: rag (documents/glossary only) | sql_analytics (database) | hybrid (both) | out_of_scope (not about EMRD's

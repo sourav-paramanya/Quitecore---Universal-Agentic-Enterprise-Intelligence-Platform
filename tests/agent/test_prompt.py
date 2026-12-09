@@ -63,3 +63,14 @@ def test_investigation_guide_has_sections_in_both_languages():
 
 def test_prompt_renders_literal_braces():
     assert "where: {column: value}" in build_system_prompt(KB, date(2026, 10, 12))
+
+
+def test_prompt_explains_source_comparisons():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    assert "source_comparisons" in p and "document_quote" in p and "never say which source is right" in p
+    assert "same measure" in p
+
+
+def test_prompt_capacity_is_context_not_comparison():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    assert "capacity" in p and "not a comparison" in p
