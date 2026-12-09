@@ -82,8 +82,7 @@ INVESTIGATION_GUIDE = (
     "You are now in investigation mode. Work like an analyst: follow your plan, query only what each step needs, "
     "use analyze or calculate for every figure, decide after each result what is still unexplained, and stop when the "
     "evidence answers the question or further steps cannot add evidence. Say plainly what the data cannot explain; "
-    "never state a cause the data does not show.
-"
+    "never state a cause the data does not show.\n"
     "Write answer_text with these sections, headings in the answer language: "
     "Summary / সারসংক্ষেপ; Key findings / মূল পর্যবেক্ষণ; Supporting data / সহায়ক তথ্য; Limitations / সীমাবদ্ধতা. "
     "Show tables of the analysis results as table blocks citing their evidence ids. Finish with submit_answer "
