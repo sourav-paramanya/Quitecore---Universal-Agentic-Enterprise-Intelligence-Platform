@@ -1,8 +1,276 @@
 {
-  "_note": "DRAFT metric catalogue: which table/column a business metric lives in and how it aggregates. Written from schema.json; awaiting EMRD review.",
+  "_note": "DRAFT metric catalogue: which table/column holds a business metric and how it aggregates (measure: rate = SUM per day then AVG across days; quantity = SUM; level = last reported day). Written from schema.json; aliases in English, Bangla and Banglish. Awaiting EMRD review.",
   "metrics": [
-    {"id": "oil_sales", "name_en": "Oil sales", "name_bn": "তেল বিক্রি", "aliases": ["sales", "sale", "sold", "বিক্রি", "bikri"],
-     "table": "oil_sale", "column": "sale", "filters": [], "measure": "quantity", "unit": "MT", "grain": "daily",
-     "dimensions": ["org_id", "oil_product_id", "oil_depot_id"], "status": "draft"}
+    {
+      "id": "oil_sales",
+      "name_en": "Oil sales",
+      "name_bn": "তেল বিক্রি",
+      "aliases": [
+        "sales",
+        "sale",
+        "sold",
+        "selling",
+        "oil sales",
+        "বিক্রি",
+        "বিক্রয়",
+        "bikri",
+        "tel bikri"
+      ],
+      "table": "oil_sale",
+      "column": "sale",
+      "filters": [],
+      "measure": "quantity",
+      "unit": "MT",
+      "grain": "daily",
+      "dimensions": [
+        "org_id",
+        "oil_product_id",
+        "oil_depot_id"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "oil_closing_stock",
+      "name_en": "Closing stock",
+      "name_bn": "সমাপনী মজুত",
+      "aliases": [
+        "stock",
+        "closing stock",
+        "present stock",
+        "stock level",
+        "মজুদ",
+        "মজুত",
+        "mojud"
+      ],
+      "table": "oil_stock",
+      "column": "present_stock",
+      "filters": [],
+      "measure": "level",
+      "unit": "MT",
+      "grain": "daily",
+      "dimensions": [
+        "org_id",
+        "oil_product_id",
+        "oil_depot_id"
+      ],
+      "glossary_id": "closing_stock",
+      "status": "draft"
+    },
+    {
+      "id": "oil_opening_stock",
+      "name_en": "Opening stock",
+      "name_bn": "প্রারম্ভিক মজুত",
+      "aliases": [
+        "opening stock",
+        "প্রারম্ভিক মজুত",
+        "prarombhik mojud"
+      ],
+      "table": "oil_stock",
+      "column": "opening_stock",
+      "filters": [],
+      "measure": "level",
+      "unit": "MT",
+      "grain": "daily",
+      "dimensions": [
+        "org_id",
+        "oil_product_id",
+        "oil_depot_id"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "gas_supply",
+      "name_en": "Natural gas supply (national production incl. LNG)",
+      "name_bn": "গ্যাস সরবরাহ",
+      "aliases": [
+        "gas supply",
+        "supply",
+        "সরবরাহ",
+        "sorboraho",
+        "gas production",
+        "production",
+        "উৎপাদন",
+        "utpadon",
+        "national gas",
+        "gas utpadon"
+      ],
+      "table": "gas_production",
+      "column": "production",
+      "filters": [
+        "production_type = 'gas'"
+      ],
+      "measure": "rate",
+      "unit": "MMCFD",
+      "grain": "daily",
+      "dimensions": [
+        "gas_cat",
+        "org_id",
+        "gas_field_id"
+      ],
+      "glossary_id": "gas_supply",
+      "status": "draft"
+    },
+    {
+      "id": "condensate_production",
+      "name_en": "Condensate production",
+      "name_bn": "কনডেনসেট উৎপাদন",
+      "aliases": [
+        "condensate",
+        "condensate production",
+        "কনডেনসেট"
+      ],
+      "table": "gas_production",
+      "column": "production",
+      "filters": [
+        "production_type = 'condensate'"
+      ],
+      "measure": "quantity",
+      "unit": "BBL",
+      "grain": "daily",
+      "dimensions": [
+        "org_id",
+        "gas_field_id"
+      ],
+      "glossary_id": "condensate",
+      "status": "draft"
+    },
+    {
+      "id": "gas_distribution_daily",
+      "name_en": "Daily gas distribution (Power, Fertilizer, Other)",
+      "name_bn": "দৈনিক গ্যাস বিতরণ",
+      "aliases": [
+        "distribution",
+        "gas distribution",
+        "distribution supply",
+        "sector supply",
+        "sector",
+        "বিতরণ",
+        "bitoron",
+        "খাত",
+        "khat"
+      ],
+      "table": "gas_distribution",
+      "column": "supply",
+      "filters": [],
+      "measure": "rate",
+      "unit": "MMCFD",
+      "grain": "daily",
+      "dimensions": [
+        "org_id",
+        "sector_id"
+      ],
+      "glossary_id": "gas_distribution",
+      "status": "draft"
+    },
+    {
+      "id": "gas_distribution_monthly",
+      "name_en": "Monthly gas distribution (all sectors)",
+      "name_bn": "মাসিক গ্যাস বিতরণ",
+      "aliases": [
+        "monthly distribution",
+        "monthly gas distribution",
+        "মাসিক বিতরণ",
+        "masik bitoron"
+      ],
+      "table": "monthly_gas_distribution",
+      "column": "supply",
+      "filters": [],
+      "measure": "quantity",
+      "unit": "MMCF",
+      "grain": "monthly",
+      "dimensions": [
+        "org_id",
+        "sector_id"
+      ],
+      "status": "draft"
+    },
+    {
+      "id": "gas_transmission_inflow",
+      "name_en": "Transmission inflow",
+      "name_bn": "সঞ্চালন অন্তঃপ্রবাহ",
+      "aliases": [
+        "inflow",
+        "gas inflow",
+        "network inflow"
+      ],
+      "table": "gas_transmission",
+      "column": "inflow",
+      "filters": [],
+      "measure": "rate",
+      "unit": "MMCFD",
+      "grain": "daily",
+      "dimensions": [
+        "org_id"
+      ],
+      "glossary_id": "gas_transmission",
+      "status": "draft"
+    },
+    {
+      "id": "gas_transmission_outflow",
+      "name_en": "Transmission outflow",
+      "name_bn": "সঞ্চালন বহিঃপ্রবাহ",
+      "aliases": [
+        "outflow",
+        "gas outflow",
+        "network outflow"
+      ],
+      "table": "gas_transmission",
+      "column": "outflow",
+      "filters": [],
+      "measure": "rate",
+      "unit": "MMCFD",
+      "grain": "daily",
+      "dimensions": [
+        "org_id"
+      ],
+      "glossary_id": "gas_transmission",
+      "status": "draft"
+    },
+    {
+      "id": "gas_transmission",
+      "name_en": "Gas transmitted",
+      "name_bn": "গ্যাস সঞ্চালন",
+      "aliases": [
+        "transmission",
+        "transmitted",
+        "gas transmission",
+        "সঞ্চালন",
+        "sonchalon"
+      ],
+      "table": "gas_transmission",
+      "column": "transmission",
+      "filters": [],
+      "measure": "rate",
+      "unit": "MMCFD",
+      "grain": "daily",
+      "dimensions": [
+        "org_id"
+      ],
+      "glossary_id": "gas_transmission",
+      "status": "draft"
+    },
+    {
+      "id": "coal_production",
+      "name_en": "Coal production",
+      "name_bn": "কয়লা উৎপাদন",
+      "aliases": [
+        "coal production",
+        "coal",
+        "coal output",
+        "কয়লা",
+        "কয়লা উৎপাদন",
+        "koyla"
+      ],
+      "table": "coal_daily_production",
+      "column": "quantity_mt",
+      "filters": [],
+      "measure": "quantity",
+      "unit": "MT",
+      "grain": "daily",
+      "dimensions": [
+        "org_id"
+      ],
+      "status": "draft"
+    }
   ]
 }

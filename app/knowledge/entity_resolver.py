@@ -67,6 +67,14 @@ def _strip_bn_suffix(word: str, suffixes: list[str]) -> str:
     return word
 
 
+def question_words(text: str, kb: KnowledgeBase) -> list[str]:
+    """NFC + casefold tokens with the Banglish map applied and Bangla case endings removed."""
+    terms = {k.casefold(): v.casefold() for k, v in kb.banglish.get("terms", {}).items()}
+    words = [terms.get(t, t) for t in _tokens(text)]
+    words = [w for t in words for w in t.split()]  # a mapped term may be several words
+    return [_strip_bn_suffix(w, kb.banglish.get("bn_suffixes", [])) for w in words]
+
+
 def _score(ngram: tuple[str, ...], name: tuple[str, ...], generic: set[str]) -> float:
     score = fuzz.ratio(" ".join(ngram), " ".join(name))
     if len(name) > 1 and len(ngram) == 1:
@@ -78,11 +86,8 @@ def _score(ngram: tuple[str, ...], name: tuple[str, ...], generic: set[str]) -> 
 
 
 def resolve_entities(text: str, kb: KnowledgeBase, *, limit: int = 10, min_score: float = 70) -> list[EntityCandidate]:
-    terms = {k.casefold(): v.casefold() for k, v in kb.banglish.get("terms", {}).items()}
     generic = {g.casefold() for g in kb.banglish.get("generic_terms", [])}
-    words = [terms.get(t, t) for t in _tokens(text)]
-    words = [w for t in words for w in t.split()]  # a mapped term may be several words
-    words = [_strip_bn_suffix(w, kb.banglish.get("bn_suffixes", [])) for w in words]
+    words = question_words(text, kb)
     best: dict[tuple[str, int | str], EntityCandidate] = {}
     for etype, eid, ename, name, is_draft in _name_index(id(kb), kb):
         n = len(name)
