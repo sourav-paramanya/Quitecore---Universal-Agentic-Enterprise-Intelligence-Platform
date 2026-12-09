@@ -22,6 +22,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 
 from app.agent.models import Budget, CalculationEntry, Evidence, FinalAnswer, Table
+from app.knowledge.coverage import render_coverage
 from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import PARALLEL_TOOLS, TERMINAL_TOOLS, ToolContext, build_tools
 from app.agent.validator import (
@@ -140,6 +141,14 @@ class ModelTimeout(Exception):
 
 
 _PER_REQUEST_TIMEOUT_PROVIDERS = {"openai", "openai_compatible", "anthropic"}
+RATE_LIMIT_BACKOFF = (2.0, 5.0, 10.0)  # seconds before each retry of a rate-limited model call
+COVERAGE_TTL_SEC = 300  # how long a table's latest data date is reused
+
+
+def _is_rate_limit(err: BaseException) -> bool:
+    """The provider said "too many requests" (HTTP 429) — worth waiting and retrying; other errors are not."""
+    return ("RateLimit" in type(err).__name__ or getattr(err, "status_code", None) == 429
+            or getattr(err, "code", None) == 429)
 
 
 def _call_model(bound: Any, messages: list, timeout: float, pass_timeout: bool) -> AIMessage:
@@ -333,6 +342,18 @@ class Assistant:
         }})
         return reply
 
+    def _latest_dates(self, tables: list[str]) -> dict[str, date]:
+        """Latest data date per table, cached for COVERAGE_TTL_SEC (one cheap MAX query per table)."""
+        from app.knowledge.coverage import latest_dates
+
+        now, cache = time.monotonic(), self.__dict__.setdefault("_coverage", {})
+        stale = [t for t in dict.fromkeys(tables) if t not in cache or now - cache[t][1] > COVERAGE_TTL_SEC]
+        if stale:
+            found = latest_dates(self.engine, self.kb, stale)
+            for t in stale:
+                cache[t] = (found.get(t), now)
+        return {t: cache[t][0] for t in dict.fromkeys(tables) if t in cache and cache[t][0] is not None}
+
     @staticmethod
     def _tool_log(out: dict) -> list[dict]:
         return [tc for m in out.get("messages", []) if isinstance(m, AIMessage) for tc in m.tool_calls]
@@ -351,6 +372,9 @@ class Assistant:
             turns = [Turn.model_validate(t) for t in state.get("turns", [])]
             bundle = understand(state["question"], kb, as_of, history=[t.user for t in turns])
             user = build_user_turn(state["question"], bundle, turns)
+            coverage = render_coverage(self._latest_dates([m.table for m in bundle.metrics]))
+            if coverage:
+                user += "\n\n" + coverage
             return {"messages": [SystemMessage(build_system_prompt(kb, as_of)), HumanMessage(user)]}
 
         def check_cancel() -> None:
@@ -386,14 +410,24 @@ class Assistant:
             tier_timeout = s.agent_inv_timeout_sec if ctx.investigating else s.agent_timeout_sec
             timeout = max(0.001, min(tier_timeout, remaining))
             ctx.budget.turns += 1
-            try:
-                reply = _call_model(model.bind_tools(submit_only if forced else tools), messages, timeout, pass_timeout)
-            except AskCancelled:
-                raise
-            except ModelTimeout:
-                return {"halt": "time limit reached during a model call"}
-            except Exception as err:  # provider error or timeout: answer with what was found
-                return {"halt": f"model call failed: {type(err).__name__}"}
+            bound = model.bind_tools(submit_only if forced else tools)
+            waits = list(RATE_LIMIT_BACKOFF)
+            while True:
+                try:
+                    reply = _call_model(bound, messages, timeout, pass_timeout)
+                    break
+                except AskCancelled:
+                    raise
+                except ModelTimeout:
+                    return {"halt": "time limit reached during a model call"}
+                except Exception as err:  # provider error: answer with what was found
+                    # a rate limit is retried after a wait, while the wait still fits in the time budget
+                    if not (_is_rate_limit(err) and waits and time.monotonic() + waits[0] < ctx.budget.deadline):
+                        return {"halt": f"model call failed: {type(err).__name__}"}
+                    log.warning("rate limited, retrying", extra={"fields": {"wait_s": waits[0], "error": type(err).__name__}})
+                    time.sleep(waits.pop(0))
+                    check_cancel()
+                    timeout = max(0.001, min(tier_timeout, ctx.budget.deadline - time.monotonic()))
             meta = getattr(reply, "usage_metadata", None) or {}
             ctx.budget.input_tokens += int(meta.get("input_tokens", 0))
             usage["input_tokens"] += int(meta.get("input_tokens", 0))

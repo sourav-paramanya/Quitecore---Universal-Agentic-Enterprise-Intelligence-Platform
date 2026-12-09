@@ -22,8 +22,8 @@ AS_OF = date(2026, 10, 12)
 def engine():
     eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
     with eng.begin() as c:
-        c.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
-        c.execute(text("INSERT INTO oil_sale VALUES (23, 100.0), (24, 50.0)"))
+        c.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL, report_date DATE)"))
+        c.execute(text("INSERT INTO oil_sale VALUES (23, 100.0, '2026-10-11'), (24, 50.0, '2026-10-11')"))
     return eng
 
 
