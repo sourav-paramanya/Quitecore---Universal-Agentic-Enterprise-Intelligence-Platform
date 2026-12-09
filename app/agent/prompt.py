@@ -65,8 +65,8 @@ Questions that need a document and the data (hybrid):
   it supplied 398 MMCFD on average in September" is context).
 - In a comparison give document_quote as the exact phrase from the document ("55% to 60%", "more than half"),
   document_values as numbers (your reading of a worded phrase, e.g. more than half as 50 and 100), both units, and the
-  data period. Code checks the quote and the values and decides whether the sources agree; never say which source is
-  right. When they differ, show both figures with their sources. For "what is it now" questions lead with the latest
+  data period. Code checks the quote and the values and decides whether the sources agree;
+  never say which source is right. When they differ, show both figures with their sources. For "what is it now" questions lead with the latest
   data value.
 - Cite every document passage you use in a citations block.
 
