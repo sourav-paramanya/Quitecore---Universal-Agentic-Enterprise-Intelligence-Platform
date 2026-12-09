@@ -217,8 +217,11 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         ev = ctx.evidence.get(op.evidence_id)
         if ev is None:
             raise ValueError(f"no evidence {op.evidence_id}")
-        if ev.source_type == "calculation":
-            found = [ev.content["result"]] if isinstance(ev.content.get("result"), (int, float)) else []
+        if ev.source_type == "calculation":  # a number, a summary dict, or (analyze) a whole table
+            found = extract_numbers(json.dumps(ev.content.get("result"), ensure_ascii=False, default=str))
+            if ev.content.get("table") and op.evidence_id in ctx.results:
+                found += [float(c) for r in ctx.results[op.evidence_id].rows for c in r
+                          if isinstance(c, (int, float)) and not isinstance(c, bool)]
         elif ev.source_type in ("document", "knowledge_db"):
             found = extract_numbers(json.dumps(ev.content, ensure_ascii=False))
         else:
@@ -249,7 +252,7 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         cid = ctx.next_id("c")
         formula = f"{operation}({', '.join(f'{o.name}={o.model_dump(exclude={'name'}, exclude_none=True)}' for o in operands)})"
         ctx.evidence[cid] = Evidence(source_type="calculation", source_id=cid, description=operation,
-                                     content={"result": result, "formula": formula,
+                                     content={"operation": operation, "result": result, "formula": formula,
                                               "inputs": [o.model_dump(exclude_none=True) for o in operands]},
                                      execution_status="success")
         ctx.emit("tool", {"name": "calculate", "summary": operation})

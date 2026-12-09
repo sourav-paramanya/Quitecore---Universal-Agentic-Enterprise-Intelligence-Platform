@@ -273,3 +273,37 @@ def test_per_request_timeout_passed_for_supporting_providers(make_assistant):
     b, model_b = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))], llm_provider="google_genai")
     b.ask("c2", "x", as_of=AS_OF)
     assert "timeout" not in model_b.kwargs_log[0]
+
+
+# ---- Phase 4: calculation log ----
+
+CALC_SCRIPT = [
+    ai(tc("run_sql", {"sql": "SELECT org_id, sale FROM oil_sale ORDER BY org_id", "purpose": "sales"}, 1)),
+    ai(tc("analyze", {"operation": "summary", "evidence_id": "q1", "params": {"column": "sale"}}, 2)),
+    ai(tc("calculate", {"operation": "share", "operands": [
+        {"name": "part", "evidence_id": "q1", "row": 0, "column": "sale"},
+        {"name": "total", "evidence_id": "c1", "value": 150}]}, 3)),
+]
+
+
+def test_calculation_log_includes_transitive_inputs(make_assistant):
+    a, _ = make_assistant([*CALC_SCRIPT, ai(submit(4, "Padma had 66.67% of sales.", refs=("c2",), execution_mode="multi"))])
+    r = a.ask("c1", "Padma share?", as_of=AS_OF)
+    assert r.answer.status == "supported"
+    assert [e.evidence_ref for e in r.calculations] == ["c1", "c2"]
+    c1, c2 = r.calculations
+    assert c1.operation == "summary" and c1.result.startswith("table: ") and c1.inputs == ["q1"]
+    assert c2.operation == "share" and abs(c2.result - 66.6667) < 1e-3 and c2.inputs == ["q1", "c1"]
+
+
+def test_calculation_log_empty_for_single_mode(make_assistant):
+    a, _ = make_assistant([*CALC_SCRIPT, ai(submit(4, "Padma had 66.67% of sales.", refs=("c2",)))])
+    assert a.ask("c1", "Padma share?", as_of=AS_OF).calculations == []
+
+
+def test_eval_numbers_exclude_calculation_log(make_assistant):
+    from app.agent.eval_pipeline import AssistantPipeline
+
+    a, _ = make_assistant([*CALC_SCRIPT, ai(submit(4, "Padma had 66.67% of sales.", refs=("c2",), execution_mode="multi"))])
+    r = AssistantPipeline(a).answer("Padma share?", as_of=AS_OF)
+    assert r.numbers == [66.67]

@@ -91,3 +91,8 @@ def test_assistant_error_becomes_error_event_without_traceback(make_client):
 def test_request_validation_422(make_client):
     r = make_client().post("/chat/sync", json={"conversation_id": "", "message": "x"}, headers={"X-API-Key": KEY})
     assert r.status_code == 422
+
+
+def test_api_returns_calculations(make_client):
+    body = make_client().post("/chat/sync", json=BODY, headers={"X-API-Key": KEY}).json()
+    assert body["calculations"] == []

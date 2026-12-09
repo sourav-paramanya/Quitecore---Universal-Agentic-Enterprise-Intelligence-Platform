@@ -20,7 +20,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 
-from app.agent.models import Budget, Evidence, FinalAnswer, Table
+from app.agent.models import Budget, CalculationEntry, Evidence, FinalAnswer, Table
 from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
 from app.agent.validator import strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer
@@ -69,6 +69,40 @@ def _call_model(bound: Any, messages: list, timeout: float, pass_timeout: bool) 
     return box["reply"]
 
 
+def _calc_inputs(ev: Evidence) -> list[str]:
+    inputs = ev.content.get("inputs", []) if isinstance(ev.content, dict) else []
+    ids = [i if isinstance(i, str) else i.get("evidence_id") for i in inputs]
+    return list(dict.fromkeys(i for i in ids if i))
+
+
+def build_calculation_log(answer: FinalAnswer, evidence: dict[str, Evidence],
+                          results: dict[str, Any]) -> list[CalculationEntry]:
+    """Calculations behind a multi-step answer: those it cites plus, transitively, the calculations they used.
+    Built by code from evidence, after validation; numbers come straight from evidence."""
+    if answer.execution_mode not in ("multi", "investigation"):
+        return []
+    seen: set[str] = set()
+    stack = [e for e in answer.evidence_refs if e in evidence and evidence[e].source_type == "calculation"]
+    while stack:
+        cid = stack.pop()
+        if cid in seen:
+            continue
+        seen.add(cid)
+        stack += [i for i in _calc_inputs(evidence[cid]) if i in evidence and evidence[i].source_type == "calculation"]
+    entries = []
+    for cid in sorted(seen, key=lambda i: int(re.sub(r"\D", "", i) or 0)):
+        ev = evidence[cid]
+        content = ev.content if isinstance(ev.content, dict) else {}
+        if content.get("table") and cid in results:
+            res = results[cid]
+            result: Any = f"table: {res.row_count} rows, columns {res.columns}"
+        else:
+            result = content.get("result")
+        entries.append(CalculationEntry(evidence_ref=cid, operation=content.get("operation") or ev.description,
+                                        inputs=_calc_inputs(ev), formula=content.get("formula", ""), result=result))
+    return entries
+
+
 class AssistantReply(BaseModel):
     answer: FinalAnswer
     evidence: dict[str, Evidence]
@@ -76,6 +110,7 @@ class AssistantReply(BaseModel):
     latency_ms: int
     llm_calls: int
     investigation_started: bool = False
+    calculations: list[CalculationEntry] = []
 
 
 class _State(TypedDict, total=False):
@@ -157,8 +192,11 @@ class Assistant:
         answer = FinalAnswer.model_validate(out["answer"])
         reply = AssistantReply(answer=answer, evidence=ctx.evidence, usage=usage,
                                latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns,
-                               investigation_started=ctx.investigating)
-        emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms})
+                               investigation_started=ctx.investigating,
+                               calculations=build_calculation_log(answer, ctx.evidence, ctx.results))
+        emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms,
+                              "calculations": [c.model_dump() for c in reply.calculations],
+                              "investigation_started": reply.investigation_started})
         log.info("ask %s", json.dumps({
             "conversation_id": conversation_id, "query": message, "interpreted_query": answer.interpreted_query,
             "status": answer.status, "route": answer.route,

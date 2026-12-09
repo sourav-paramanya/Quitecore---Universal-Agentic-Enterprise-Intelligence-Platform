@@ -54,7 +54,9 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         except Exception:
             log.exception("chat/sync failed")
             raise HTTPException(status_code=500, detail=FAILURE)
-        return {"answer": reply.answer.model_dump(), "usage": reply.usage, "latency_ms": reply.latency_ms}
+        return {"answer": reply.answer.model_dump(), "usage": reply.usage, "latency_ms": reply.latency_ms,
+                "calculations": [c.model_dump() for c in reply.calculations],
+                "investigation_started": reply.investigation_started}
 
     @app.post("/chat", dependencies=[Depends(require_key)])
     async def chat(req: ChatRequest) -> EventSourceResponse:

@@ -85,6 +85,16 @@ class FinalAnswer(_Model):
     interpreted_query: str = ""  # the question as understood (English, resolved entities/metric/period)
 
 
+class CalculationEntry(_Model):
+    """One line of the code-built calculation log (never produced by the LLM)."""
+
+    evidence_ref: str
+    operation: str
+    inputs: list[str]
+    formula: str
+    result: Any
+
+
 class Budget(_Model):
     max_turns: int
     max_sql: int
