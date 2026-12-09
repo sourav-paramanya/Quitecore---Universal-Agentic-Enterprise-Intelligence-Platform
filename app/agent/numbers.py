@@ -113,6 +113,15 @@ def _word_numbers(text: str, taken: list[tuple[int, int]]) -> list["NumberToken"
     return out
 
 
+_MARKER_END = re.compile(r"[.)](\s|$)")
+
+
+def _is_list_marker(t: str, start: int, end: int, raw: str) -> bool:
+    """A whole number alone at the start of a line, followed by "." or ")" and a space."""
+    line_start = t.rfind("\n", 0, start) + 1
+    return raw.isdigit() and not t[line_start:start].strip() and _MARKER_END.match(t, end) is not None
+
+
 def find_numbers(text: str) -> list[NumberToken]:
     """Numbers with their positions (positions refer to the Bangla-digit-translated text, same length)."""
     t = text.translate(_BN_DIGITS)
@@ -123,6 +132,8 @@ def find_numbers(text: str) -> list[NumberToken]:
             value = float(raw.replace(",", ""))
         except ValueError:
             continue
+        if _is_list_marker(t, m.start(), m.end(), raw):
+            continue  # "1. BAPEX" / "২) ..." numbers a list item; it is not a figure
         end, scaled = m.end(), False
         s = _SCALE.match(t, m.end())
         if s:

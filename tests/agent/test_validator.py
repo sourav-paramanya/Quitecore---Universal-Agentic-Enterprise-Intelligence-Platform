@@ -244,3 +244,10 @@ def test_with_required_citations_adds_missing():
     a = with_required_citations(answer(route="rag", answer_text="x", evidence_refs=["d1"], entities=[]), ev)
     items = [i for b in a.blocks if b.type == "citations" for i in b.items]
     assert [(i.filename, i.page) for i in items] == [("emrd.pdf", 9)]
+
+
+def test_strip_keeps_lines_lists_and_tables():
+    from app.agent.validator import strip_sentences
+    text = "## Summary\nPadma sold 100 MT. Jamuna sold 999 MT.\n\n- Meghna: 75 MT\n- Other: 999 MT\n\n| a | b |\n|---|---|\n| x | 1 |"
+    out = strip_sentences(text, {999.0})
+    assert out == "## Summary\nPadma sold 100 MT.\n\n- Meghna: 75 MT\n\n| a | b |\n|---|---|\n| x | 1 |"

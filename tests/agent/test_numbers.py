@@ -48,3 +48,9 @@ def test_bangla_nine_with_unit_or_classifier_is_a_number():
     assert extract_numbers("নয়টি কোম্পানি") == [9.0]
     assert extract_numbers("নয় মাস") == [9.0]
     assert extract_numbers("নয় হাজার টন") == [9000.0]
+
+
+def test_list_item_numbers_are_not_figures():
+    from app.agent.numbers import extract_numbers
+    text = "Companies:\n1. BAPEX\n2) BGFCL\n  3. SGFL\n১. পেট্রোবাংলা\nTotal 13 companies; 2.5 MT moved."
+    assert extract_numbers(text) == [13.0, 2.5]

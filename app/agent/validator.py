@@ -268,8 +268,22 @@ def _has(text: str, unverified: set[float]) -> bool:
 
 
 def strip_sentences(text: str, unverified: set[float]) -> str:
-    sentences = [s for s in _SENTENCE.split(text) if s and s.strip()]
-    return " ".join(s.strip() for s in sentences if not _has(s, unverified))
+    """Remove the sentences that hold an unverified number, keeping the lines, lists and tables of the rest."""
+    out: list[str] = []
+    for line in text.split("\n"):
+        if not line.strip():
+            if out and out[-1].strip():
+                out.append("")  # one blank line between blocks, never a run of them
+            continue
+        if line.lstrip().startswith("|"):  # a table row stays whole or goes whole
+            if not _has(line, unverified):
+                out.append(line)
+            continue
+        indent = line[: len(line) - len(line.lstrip())]
+        kept = [s.strip() for s in _SENTENCE.split(line) if s and s.strip() and not _has(s, unverified)]
+        if kept:
+            out.append(indent + " ".join(kept))
+    return "\n".join(out).strip()
 
 
 def strip_unverified(answer: FinalAnswer, unverified: set[float]) -> FinalAnswer:
