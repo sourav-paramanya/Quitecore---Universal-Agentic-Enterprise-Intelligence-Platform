@@ -43,6 +43,11 @@ class Citation(_Model):
     page: int | None = None
 
 
+class ExpectedPeriod(_Model):
+    start: date
+    end: date  # exclusive
+
+
 class Expected(_Model):
     route: Route
     execution_mode: ExecutionMode | None = None
@@ -56,6 +61,9 @@ class Expected(_Model):
     citations: list[Citation] = []
     must_mention: list[str] = []
     must_not_mention: list[str] = []
+    mentions: list[EntityRef] = []  # entities literally named in the question or its history (understanding eval)
+    periods: list[ExpectedPeriod] = []
+    metrics: list[str] = []
 
 
 class EvalCase(_Model):

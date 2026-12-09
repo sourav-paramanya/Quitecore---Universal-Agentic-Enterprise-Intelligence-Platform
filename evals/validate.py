@@ -95,6 +95,17 @@ def _case_issues(ds: Dataset, case: EvalCase, kb: KnowledgeBase, rag_dir: Path, 
         if not (e.reference_sql or e.values):
             err("E10", "supported SQL/hybrid case needs reference_sql or values")
 
+    for ent in e.mentions:
+        if not kb.has_entity(ent.type, ent.id):
+            err("E12", f"unknown mentioned entity {ent.type}:{ent.id}")
+    known_metrics = {m["id"] for m in kb.metrics}
+    for mid in e.metrics:
+        if mid not in known_metrics:
+            err("E13", f"unknown metric {mid}")
+    for p in e.periods:
+        if p.start >= p.end:
+            err("E14", f"period start {p.start} is not before end {p.end}")
+
     golden = ds.golden_status(case)
     if golden == "fresh" and not ds.golden[case.id].values and answerable:
         err("E11", "reference_sql returned no numbers; zero rows is not a zero answer")

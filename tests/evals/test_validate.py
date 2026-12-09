@@ -227,3 +227,11 @@ def test_knowledge_db_citation_validated(kb, rag_dir):
     bad = rag_case(citations=[{"source": "knowledge_db", "filename": "nope.json"}])
     assert "E05" not in codes(validate_dataset(dataset_of(ok), kb, rag_dir))
     assert "E05" in codes(validate_dataset(dataset_of(bad), kb, rag_dir))
+
+
+def test_understanding_field_codes(kb, rag_dir):
+    bad_mention = make_case(expected={"mentions": [{"type": "organization", "id": 999}]})
+    bad_metric = make_case(id="c-002", expected={"metrics": ["no_such_metric"]})
+    bad_period = make_case(id="c-003", expected={"periods": [{"start": "2026-10-12", "end": "2026-10-12"}]})
+    found = codes(validate_dataset(dataset_of(bad_mention, bad_metric, bad_period), kb, rag_dir))
+    assert {"E12", "E13", "E14"} <= found

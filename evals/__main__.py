@@ -82,6 +82,19 @@ def _run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _understand(args: argparse.Namespace) -> int:
+    from evals.understand import evaluate_understanding, render_understanding_report
+
+    report = evaluate_understanding(load_dataset(args.dataset), load_knowledge_base())
+    md = render_understanding_report(report)
+    args.out.mkdir(parents=True, exist_ok=True)
+    stem = f"{datetime.now():%Y%m%d-%H%M%S}-understanding"
+    (args.out / f"{stem}.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    (args.out / f"{stem}.md").write_text(md, encoding="utf-8")
+    print(md)
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m evals")
     sub = p.add_subparsers(dest="command", required=True)
@@ -102,6 +115,11 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--out", type=Path, default=DEFAULT_OUT)
     r.add_argument("--case", action="append", help="only this case id (repeatable)")
     r.set_defaults(func=_run)
+
+    u = sub.add_parser("understand", help="offline understanding eval (no LLM)")
+    u.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+    u.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    u.set_defaults(func=_understand)
     return p
 
 

@@ -83,3 +83,8 @@ def test_cli_prints_bangla_on_cp1252_console(tmp_path):
     )
     assert p.returncode == 0, p.stderr.decode("utf-8", "replace")
     assert "পেট্রোবাংলা".encode("utf-8") in p.stdout
+
+
+def test_cli_understand_runs(tmp_path, capsys):
+    assert main(["understand", "--dataset", str(MINI_VALID), "--out", str(tmp_path)]) == 0
+    assert list(tmp_path.glob("*-understanding.md")) and "Entity recall" in capsys.readouterr().out
