@@ -123,6 +123,8 @@ def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> list[str]:
 class AskCancelled(Exception):
     """The caller cancelled the question (e.g. the client disconnected); no turn is saved."""
 
+    usage_by_tier: dict[str, dict[str, int]] = {}  # tokens spent before the cancellation (set by Assistant.ask)
+
 
 class ModelTimeout(Exception):
     """A model call was still running when the remaining time budget ran out."""
@@ -211,6 +213,7 @@ class AssistantReply(BaseModel):
     investigation_started: bool = False
     calculations: list[CalculationEntry] = []
     block_data: dict[str, dict] = {}  # chart evidence tables, so a UI can draw charts (rows capped)
+    usage_by_tier: dict[str, dict[str, int]] = {}  # tokens by the tier of the model actually called
 
 
 class _State(TypedDict, total=False):
@@ -270,7 +273,7 @@ class Assistant:
 
     def ask(self, conversation_id: str, message: str, *,
             on_event: Callable[[str, dict], None] | None = None,
-            cancel: threading.Event | None = None) -> AssistantReply:
+            cancel: threading.Event | None = None, exchange_id: str | None = None) -> AssistantReply:
         started = time.monotonic()
         as_of = self.today()
         s = self.settings
@@ -282,32 +285,43 @@ class Assistant:
                           deadline=started + s.agent_timeout_sec, max_input_tokens=s.agent_max_input_tokens),
         )
         usage = {"input_tokens": 0, "output_tokens": 0}
+        by_tier = {t: {"input_tokens": 0, "output_tokens": 0} for t in ("fast", "reasoning")}
         language = _answer_language(message, self.kb)
         emit("progress", {"message": "প্রশ্নটি বিশ্লেষণ করা হচ্ছে" if language == "bn" else "Analysing the question"})
 
-        graph = self._build_graph(ctx, usage, as_of, language, cancel)
-        out = graph.invoke(
-            {"question": message, "messages": [], "answer": None, "repair_used": False, "nudged": False,
-             "forced": False, "forced_notice": False, "stop_reason": None, "halt": None, "guide_added": False},
-            config={"configurable": {"thread_id": conversation_id}, "recursion_limit": 100},
-        )
+        graph = self._build_graph(ctx, usage, as_of, language, cancel, by_tier)
+        try:
+            out = graph.invoke(
+                {"question": message, "messages": [], "answer": None, "repair_used": False, "nudged": False,
+                 "forced": False, "forced_notice": False, "stop_reason": None, "halt": None, "guide_added": False},
+                config={"configurable": {"thread_id": conversation_id}, "recursion_limit": 100},
+            )
+        except AskCancelled as err:
+            err.usage_by_tier = by_tier
+            raise
         answer = FinalAnswer.model_validate(out["answer"])
         reply = AssistantReply(answer=answer, evidence=ctx.evidence, usage=usage,
                                latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns,
                                investigation_started=ctx.investigating,
                                calculations=build_calculation_log(answer, ctx.evidence, ctx.results),
-                               block_data=build_block_data(answer, ctx.results))
+                               block_data=build_block_data(answer, ctx.results), usage_by_tier=by_tier)
         emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms,
                               "calculations": [c.model_dump() for c in reply.calculations],
-                              "investigation_started": reply.investigation_started, "block_data": reply.block_data})
-        log.info("ask %s", json.dumps({
-            "conversation_id": conversation_id, "query": message, "interpreted_query": answer.interpreted_query,
-            "status": answer.status, "route": answer.route,
-            "tools": [m.get("name") for m in self._tool_log(out)], "sql": [e.content.get("sql") for e in ctx.evidence.values()
-                                                                          if e.source_type == "sql"],
-            "rows": {k: r.row_count for k, r in ctx.results.items()}, "llm_calls": ctx.budget.turns,
-            "tokens": usage, "latency_ms": reply.latency_ms,
-        }, ensure_ascii=False))
+                              "investigation_started": reply.investigation_started, "block_data": reply.block_data,
+                              "exchange_id": exchange_id, "usage_by_tier": by_tier})
+        calls = self._tool_log(out)
+        log.info("ask", extra={"fields": {  # one line per question; row counts only, never row values or secrets
+            "conversation_id": conversation_id, "exchange_id": exchange_id, "query": message,
+            "interpreted_query": answer.interpreted_query, "route": answer.route,
+            "execution_mode": answer.execution_mode, "status": answer.status, "language": answer.language,
+            "tools": [c.get("name") for c in calls],
+            "documents": [e.description for e in ctx.evidence.values() if e.source_type == "document"],
+            "sql": [e.content.get("sql") for e in ctx.evidence.values() if e.source_type == "sql"],
+            "rows": {k: r.row_count for k, r in ctx.results.items()},
+            "analysis": [c["args"].get("operation") for c in calls if c.get("name") == "analyze"],
+            "repair_used": bool(out.get("repair_used")), "stop_reason": out.get("stop_reason"), "halt": out.get("halt"),
+            "usage_by_tier": by_tier, "llm_calls": ctx.budget.turns, "latency_ms": reply.latency_ms,
+        }})
         return reply
 
     @staticmethod
@@ -317,7 +331,8 @@ class Assistant:
     # ---------------------------------------------------------------------------------------------
 
     def _build_graph(self, ctx: ToolContext, usage: dict[str, int], as_of: date, language: str,
-                     cancel: threading.Event | None = None):
+                     cancel: threading.Event | None = None, by_tier: dict[str, dict[str, int]] | None = None):
+        by_tier = by_tier if by_tier is not None else {t: {"input_tokens": 0, "output_tokens": 0} for t in ("fast", "reasoning")}
         tools = build_tools(ctx)
         by_name = {t.name: t for t in tools}
         submit_only = [by_name["submit_answer"]]
@@ -370,6 +385,10 @@ class Assistant:
             ctx.budget.input_tokens += int(meta.get("input_tokens", 0))
             usage["input_tokens"] += int(meta.get("input_tokens", 0))
             usage["output_tokens"] += int(meta.get("output_tokens", 0))
+            # the tier of the model object actually called: one shared model means every token is "fast"
+            tier = by_tier["reasoning" if model is self.reasoning_model and model is not self.model else "fast"]
+            tier["input_tokens"] += int(meta.get("input_tokens", 0))
+            tier["output_tokens"] += int(meta.get("output_tokens", 0))
             return {"messages": [*messages, reply], "forced": forced, "forced_notice": notice, "stop_reason": stop}
 
         def after_agent(state: _State) -> str:

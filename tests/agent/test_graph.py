@@ -90,7 +90,7 @@ def test_ask_logs_summary_without_secrets(make_assistant, caplog):
                           app_api_key="SECRET123", llm_api_key="SECRET456")
     with caplog.at_level(logging.INFO, logger="quitecore.assistant"):
         a.ask("c1", "Sales?")
-    log = caplog.text
+    log = _rendered(caplog)
     assert "run_sql" in log and SQL_23 in log and "supported" in log
     assert "SECRET123" not in log and "SECRET456" not in log
 
@@ -149,7 +149,12 @@ def test_interpreted_query_logged(make_assistant, caplog):
     with caplog.at_level(logging.INFO, logger="quitecore.assistant"):
         r = a.ask("c1", "Sales?")
     assert r.answer.interpreted_query == "Total oil sales of Padma Oil (org 23)"
-    assert "Total oil sales of Padma Oil" in caplog.text
+    assert "Total oil sales of Padma Oil" in _rendered(caplog)
+
+
+def _rendered(caplog) -> str:
+    from app.core.logging import JsonFormatter
+    return chr(10).join(JsonFormatter().format(r) for r in caplog.records)
 
 
 # ---- Phase 4: investigation mode and time limits -----------------------------------------------
@@ -409,3 +414,60 @@ def test_yesterday_is_resolved_from_the_assistant_clock(make_assistant):
 def inspect_default(fn, name):
     import inspect
     return inspect.signature(fn).parameters[name].default
+
+
+# ---- Phase 7: per-tier usage, exchange id, structured log line ----------------------------------
+
+def test_tokens_are_counted_per_tier(make_assistant):
+    a, _ = make_assistant([ai(start(1), usage=(10, 1))],
+                          reasoning=[ai(submit(2, "Nothing found.", status="not_found", refs=(), entities=[]), usage=(100, 5))])
+    r = a.ask("c1", "Why?")
+    assert r.usage_by_tier == {"fast": {"input_tokens": 10, "output_tokens": 1},
+                               "reasoning": {"input_tokens": 100, "output_tokens": 5}}
+    assert r.usage == {"input_tokens": 110, "output_tokens": 6}
+
+
+def test_same_model_means_all_tokens_are_fast(make_assistant):
+    a, _ = make_assistant([ai(start(1), usage=(10, 1)),
+                           ai(submit(2, "Nothing found.", status="not_found", refs=(), entities=[]), usage=(100, 5))])
+    r = a.ask("c1", "Why?")
+    assert r.investigation_started
+    assert r.usage_by_tier == {"fast": {"input_tokens": 110, "output_tokens": 6},
+                               "reasoning": {"input_tokens": 0, "output_tokens": 0}}
+
+
+def test_final_event_carries_exchange_id(make_assistant):
+    events = []
+    a, _ = make_assistant([ai(submit(1, "Nothing found.", status="not_found", refs=(), entities=[]))])
+    a.ask("c1", "Sales?", exchange_id="ex-1", on_event=lambda k, d: events.append((k, d)))
+    final = [d for k, d in events if k == "final_answer"][0]
+    assert final["exchange_id"] == "ex-1" and final["usage_by_tier"]["fast"]["input_tokens"] == 100
+
+
+def test_cancel_carries_tokens_spent(make_assistant):
+    import threading
+
+    import pytest
+
+    from app.agent.graph import AskCancelled
+
+    cancel = threading.Event()
+    a, model = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1), usage=(7, 2)), ai(submit(2, "Padma sold 100 MT."))])
+    model.on_call = lambda i: cancel.set() if i == 0 else None
+    with pytest.raises(AskCancelled) as e:
+        a.ask("c1", "Sales?", cancel=cancel)
+    assert e.value.usage_by_tier["fast"] == {"input_tokens": 7, "output_tokens": 2}
+
+
+def test_ask_log_line_has_fields_and_no_row_values(make_assistant, caplog):
+    import json
+
+    caplog.set_level(logging.INFO)
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "Padma total"}, 1)), ai(submit(2, "Padma sold 100 MT."))])
+    a.ask("c1", "How much did Padma sell?", exchange_id="ex-9")
+    rec = next(r for r in caplog.records if r.getMessage() == "ask")
+    f = rec.fields
+    assert f["exchange_id"] == "ex-9" and f["conversation_id"] == "c1" and f["rows"] == {"q1": 1} and f["sql"] == [SQL_23]
+    assert {"execution_mode", "documents", "analysis", "repair_used", "stop_reason", "halt", "usage_by_tier",
+            "language", "llm_calls", "latency_ms", "status", "route", "tools"} <= f.keys()
+    assert "100" not in json.dumps(f["rows"])  # counts only, never row values
