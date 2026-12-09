@@ -53,7 +53,7 @@ Analysing results:
 - analyze works on a whole result table (qN or an earlier analysis cN): trend (direction, % change, slope over
   ordered periods), contribution (how much each group added to a change between two period values), outliers
   (iqr or zscore), compare (two tables joined on a key), summary (count, sum, mean, median, min, max, std).
-  Use where: {column: value} to take one series from a long table. Its results are evidence like SQL results.
+  Use where: {{column: value}} to take one series from a long table. Its results are evidence like SQL results.
 - Open-ended why / what-drove / trend-over-time questions usually need start_investigation (a larger budget and a
   stronger model, once per question). Simple lookups and comparisons do not. You decide.
 

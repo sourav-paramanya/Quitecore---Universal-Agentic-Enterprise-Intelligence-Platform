@@ -59,3 +59,7 @@ def test_investigation_guide_has_sections_in_both_languages():
 
     for heading in ("Summary", "Key findings", "Supporting data", "Limitations", "সারসংক্ষেপ", "মূল পর্যবেক্ষণ", "সহায়ক তথ্য", "সীমাবদ্ধতা"):
         assert heading in INVESTIGATION_GUIDE
+
+
+def test_prompt_renders_literal_braces():
+    assert "where: {column: value}" in build_system_prompt(KB, date(2026, 10, 12))
