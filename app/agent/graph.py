@@ -253,7 +253,7 @@ class Assistant:
         from langgraph.checkpoint.sqlite import SqliteSaver
 
         from app.knowledge.structured_kb import load_knowledge_base
-        from app.llm.factory import make_chat_model
+        from app.llm.factory import make_chat_model, tier_model
         from app.rag.embeddings import FastEmbedEmbedder
         from app.sql.executor import make_readonly_engine
 
@@ -264,7 +264,7 @@ class Assistant:
         store = DocumentStore(settings.chroma_persist_dir, settings.vector_collection_name,
                               FastEmbedEmbedder(settings.embedding_model))
         fast = make_chat_model(settings, "fast")
-        same = not settings.reasoning_llm_model.strip() or settings.reasoning_llm_model == settings.fast_llm_model
+        same = tier_model(settings, "reasoning") == tier_model(settings, "fast")
         reasoning = fast if same else make_chat_model(settings, "reasoning")
         return cls(model=fast, kb=load_knowledge_base(), engine=make_readonly_engine(settings.sql_database_uri),
                    store=store, settings=settings, checkpointer=saver, reasoning_model=reasoning)
@@ -349,7 +349,11 @@ class Assistant:
                 raise AskCancelled()
 
         s = self.settings
-        pass_timeout = s.llm_provider in _PER_REQUEST_TIMEOUT_PROVIDERS
+        try:
+            from app.llm.factory import resolve_provider
+            pass_timeout = resolve_provider(s) in _PER_REQUEST_TIMEOUT_PROVIDERS
+        except ValueError:  # no model configured (tests with a scripted model)
+            pass_timeout = False
 
         def agent(state: _State) -> dict:
             check_cancel()

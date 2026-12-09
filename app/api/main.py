@@ -53,6 +53,17 @@ def _sum_tokens(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, i
     return out
 
 
+def llm_config(s: Settings) -> str:
+    from app.llm.factory import resolve_provider, tier_model
+    if not tier_model(s, "fast"):
+        return "missing"
+    try:
+        resolve_provider(s)
+    except ValueError:
+        return "missing"
+    return "ok"
+
+
 def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | None = None,
                store: ExchangeStore | None = None) -> FastAPI:
     lock = threading.Lock()  # assistant build only (slow: loads the embedding model)
@@ -169,7 +180,7 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         else:
             check("database", database)
             check("documents", documents)
-        checks["llm_config"] = "ok" if s.llm_provider and s.fast_llm_model.strip() else "missing"
+        checks["llm_config"] = llm_config(s)
         check("app_state", app_state)
         healthy = (checks["assistant"] == "ok" and checks["database"] == "ok" and checks["llm_config"] == "ok"
                    and checks["app_state"] == "ok"

@@ -15,7 +15,7 @@ def test_new_settings_defaults():
     s = Settings(_env_file=None)
     assert s.agent_max_turns == 8 and s.agent_max_sql == 6 and s.agent_timeout_sec == 60
     assert s.app_state_path == Path("data/app_state.sqlite")
-    assert s.llm_provider == "openai_compatible" and s.chunk_size_chars == 1200
+    assert s.llm_provider is None and s.llm_model == "" and s.chunk_size_chars == 1200
 
 
 def test_investigation_settings_defaults():
@@ -33,3 +33,12 @@ def test_host_port_and_prices_default():
     s = Settings(_env_file=None)
     assert (s.app_host, s.app_port, s.log_level, s.fast_price_in_per_1m, s.price_currency) == (
         "127.0.0.1", 8000, "INFO", None, "USD")
+
+
+def test_env_example_names_only_real_settings():
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[2] / ".env.example").read_text(encoding="utf-8")
+    names = set(re.findall(r"^#?\s*([A-Z_]+)=", text, re.M))
+    assert {"LLM_MODEL", "LLM_API_KEY", "SQL_DATABASE_URI", "APP_API_KEY"} <= names
+    assert names - {f.upper() for f in Settings.model_fields} == set()

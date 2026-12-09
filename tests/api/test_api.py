@@ -221,7 +221,7 @@ def wait_until(pred, timeout=5.0):
 
 
 def test_ready_ok_after_warm_start(make_client):
-    with make_client(settings_kw={"fast_llm_model": "m"}) as c:  # entering runs the lifespan (warm start)
+    with make_client(settings_kw={"fast_llm_model": "gpt-5-mini"}) as c:  # entering runs the lifespan (warm start)
         wait_until(lambda: c.get("/ready").json()["checks"]["assistant"] == "ok")
         r = c.get("/ready")
         assert r.status_code == 200 and r.json()["status"] == "ok"
@@ -231,7 +231,7 @@ def test_ready_ok_after_warm_start(make_client):
 
 
 def test_ready_503_and_no_secret_when_build_fails(make_client):
-    with make_client(fail=True, settings_kw={"fast_llm_model": "m"}) as c:
+    with make_client(fail=True, settings_kw={"fast_llm_model": "gpt-5-mini"}) as c:
         wait_until(lambda: c.get("/ready").json()["checks"]["assistant"].startswith("failed"))
         r = c.get("/ready")
         assert r.status_code == 503 and r.json()["status"] == "degraded"

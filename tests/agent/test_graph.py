@@ -272,9 +272,9 @@ def test_investigation_budget_exhaustion_ends(make_assistant):
 
 
 def test_per_request_timeout_passed_for_supporting_providers(make_assistant):
-    a, model = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))])
+    a, model = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))], llm_model="gpt-5-mini")
     a.ask("c1", "x")
-    assert 0 < model.kwargs_log[0]["timeout"] <= 60
+    assert 0 < model.kwargs_log[0]["timeout"] <= 60  # provider inferred from the model name: openai
     b, model_b = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))], llm_provider="google_genai")
     b.ask("c2", "x")
     assert "timeout" not in model_b.kwargs_log[0]

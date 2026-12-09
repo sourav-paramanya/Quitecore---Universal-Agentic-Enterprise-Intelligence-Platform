@@ -8,7 +8,7 @@ Phase 2 "done" targets (spec §6): overall ≥ 70%, direct_sql ≥ 80%, false 's
 
 ## Before the first run
 
-1. Configure a provider in `.env`: `LLM_PROVIDER` (openai | anthropic | google_genai | openai_compatible),
+1. Configure the LLM in `.env` (see `.env.example`): `LLM_MODEL` and `LLM_API_KEY` are enough; `LLM_PROVIDER` (openai | anthropic | google_genai | openai_compatible) is optional,
    `LLM_API_KEY`, `LLM_BASE_URL` (openai_compatible only), `FAST_LLM_MODEL`, `REASONING_LLM_MODEL`.
 2. Set `EMBEDDING_MODEL` to a multilingual model (the current `.env` value `BAAI/bge-small-en-v1.5` is English-only).
    Pick it with `python -m app.ingest compare --models intfloat/multilingual-e5-large

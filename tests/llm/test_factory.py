@@ -55,3 +55,54 @@ def test_reasoning_tier_uses_investigation_timeout():
     s = settings(llm_provider="openai", agent_timeout_sec=60, agent_inv_timeout_sec=90)
     assert make_chat_model(s, "fast").request_timeout == 60
     assert make_chat_model(s, "reasoning").request_timeout == 90
+
+
+# ---- provider from the model name: only the model and the key are needed ---------------------------
+
+from app.llm.factory import resolve_provider  # noqa: E402
+
+
+@pytest.mark.parametrize("model,provider", [
+    ("gemini-3.5-flash-lite", "google_genai"), ("models/gemini-2.5-pro", "google_genai"),
+    ("claude-haiku-5-5", "anthropic"), ("Claude-Sonnet-5-5", "anthropic"),
+    ("gpt-5-mini", "openai"), ("o4-mini", "openai"), ("chatgpt-4o-latest", "openai"),
+])
+def test_provider_is_inferred_from_the_model_name(model, provider):
+    assert resolve_provider(Settings(_env_file=None, llm_model=model)) == provider
+
+
+def test_unknown_model_with_base_url_is_openai_compatible():
+    s = Settings(_env_file=None, llm_model="deepseek-chat", llm_base_url="https://api.deepseek.com")
+    assert resolve_provider(s) == "openai_compatible"
+
+
+def test_unknown_model_without_base_url_says_what_to_set():
+    with pytest.raises(ValueError, match="LLM_PROVIDER"):
+        resolve_provider(Settings(_env_file=None, llm_model="deepseek-chat"))
+
+
+def test_explicit_provider_wins():
+    s = Settings(_env_file=None, llm_model="gemini-3.5-flash-lite", llm_provider="openai_compatible",
+                 llm_base_url="https://proxy.invalid/v1")
+    assert resolve_provider(s) == "openai_compatible"
+
+
+def test_llm_model_alone_sets_both_tiers():
+    s = Settings(_env_file=None, llm_model="gpt-5-mini", llm_api_key="dummy")
+    assert make_chat_model(s, "fast").model_name == "gpt-5-mini"
+    assert make_chat_model(s, "reasoning").model_name == "gpt-5-mini"
+
+
+def test_tier_models_override_llm_model():
+    s = Settings(_env_file=None, llm_model="gpt-5-mini", reasoning_llm_model="gpt-5", llm_api_key="dummy")
+    assert make_chat_model(s, "fast").model_name == "gpt-5-mini" and make_chat_model(s, "reasoning").model_name == "gpt-5"
+
+
+def test_base_url_is_never_used_for_a_named_provider():
+    """A Gemini/Claude/OpenAI key must go to its own provider, never to a leftover LLM_BASE_URL."""
+    s = Settings(_env_file=None, llm_model="gemini-3.5-flash-lite", llm_api_key="dummy",
+                 llm_base_url="https://other-host.invalid/v1")
+    m = make_chat_model(s, "fast")
+    assert type(m).__name__ == "ChatGoogleGenerativeAI" and "other-host" not in str(getattr(m, "base_url", "") or "")
+    s = Settings(_env_file=None, llm_model="gpt-5-mini", llm_api_key="dummy", llm_base_url="https://other-host.invalid/v1")
+    assert "other-host" not in str(make_chat_model(s, "fast").openai_api_base or "")

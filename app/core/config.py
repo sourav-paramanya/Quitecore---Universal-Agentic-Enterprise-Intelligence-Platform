@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     max_sql_rows: int = 50000
 
     # LLM
-    llm_provider: LLMProvider = "openai_compatible"
+    llm_provider: LLMProvider | None = None  # optional: follows from the model name (see app/llm/factory.py)
+    llm_model: str = ""  # one model for both tiers; FAST_/REASONING_LLM_MODEL override per tier
     llm_api_key: str | None = None
     llm_base_url: str | None = None
     fast_llm_model: str = ""

@@ -97,6 +97,42 @@ app/
 
 This is the proposed logical structure; existing working modules should be reused and refactored rather than rewritten.
 
+## Getting started
+
+Requires Python 3.12 and network access to the operational PostgreSQL database.
+
+```bash
+# 1. Install (once)
+python -m venv venv
+venv/Scripts/activate            # Windows (Git Bash: source venv/Scripts/activate); Linux/macOS: source venv/bin/activate
+pip install -e ".[dev]"
+
+# 2. Configure: copy the example and fill in LLM_MODEL, LLM_API_KEY, SQL_DATABASE_URI, APP_API_KEY
+cp .env.example .env
+
+# 3. Index the documents in data/docs (once, and again whenever documents change)
+python -m app.ingest ingest
+
+# 4. Run the API, then open http://127.0.0.1:8000/ for the demo page
+python -m app
+```
+
+Only a model name and its key are needed for the LLM: the provider follows from the name (`gemini-*` → Google,
+`claude-*` → Anthropic, `gpt-*`/`o*` → OpenAI). For another OpenAI-compatible service also set `LLM_BASE_URL`; see
+`.env.example` for every setting.
+
+**Checks and evaluation:**
+
+```bash
+python -m pytest -q                                  # tests (offline)
+QUITECORE_LIVE_LLM=1 python -m pytest tests/live -q  # smoke test against the configured LLM
+python -m evals validate                             # check the eval dataset against the knowledge DB
+python -m evals run --pipeline oracle                # eval harness self-check (no LLM)
+python -m evals run --pipeline assistant             # live baseline: the 154 eval questions through the assistant
+python -m evals understand                           # offline understanding eval (no LLM)
+curl -s http://127.0.0.1:8000/ready                  # is the running service ready?
+```
+
 ## API for the UI
 
 This repository is the backend. The real UI is built separately against the endpoints below; `GET /` serves a single
