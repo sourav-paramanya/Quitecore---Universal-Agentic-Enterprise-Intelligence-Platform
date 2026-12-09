@@ -1,0 +1,8 @@
+{
+  "_note": "DRAFT aliases and Bangla names, written from the EMRD document, entities.json and common spellings; awaiting EMRD review. Merged additively into entities.json at load: never changes ids, names or existing aliases.",
+  "entities": {
+    "organization": [
+      {"id": 30, "name_bn": "শেভরন", "aliases": ["শেভরন", "chevron bangladesh"], "status": "draft"}
+    ]
+  }
+}

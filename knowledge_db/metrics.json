@@ -1,0 +1,8 @@
+{
+  "_note": "DRAFT metric catalogue: which table/column a business metric lives in and how it aggregates. Written from schema.json; awaiting EMRD review.",
+  "metrics": [
+    {"id": "oil_sales", "name_en": "Oil sales", "name_bn": "তেল বিক্রি", "aliases": ["sales", "sale", "sold", "বিক্রি", "bikri"],
+     "table": "oil_sale", "column": "sale", "filters": [], "measure": "quantity", "unit": "MT", "grain": "daily",
+     "dimensions": ["org_id", "oil_product_id", "oil_depot_id"], "status": "draft"}
+  ]
+}

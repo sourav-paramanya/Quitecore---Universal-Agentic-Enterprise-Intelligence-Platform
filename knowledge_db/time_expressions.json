@@ -1,0 +1,9 @@
+{
+  "_note": "DRAFT phrase lists used to turn relative time words into explicit date ranges; awaiting EMRD review.",
+  "status": "draft",
+  "relative": {"yesterday": ["yesterday", "gotokal", "গতকাল"]},
+  "months": {},
+  "fiscal_words": [],
+  "year_words": [],
+  "number_words": {}
+}
