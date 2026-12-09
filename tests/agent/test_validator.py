@@ -251,3 +251,9 @@ def test_strip_keeps_lines_lists_and_tables():
     text = "## Summary\nPadma sold 100 MT. Jamuna sold 999 MT.\n\n- Meghna: 75 MT\n- Other: 999 MT\n\n| a | b |\n|---|---|\n| x | 1 |"
     out = strip_sentences(text, {999.0})
     assert out == "## Summary\nPadma sold 100 MT.\n\n- Meghna: 75 MT\n\n| a | b |\n|---|---|\n| x | 1 |"
+
+
+def test_chart_without_an_x_column_checks_only_its_value_columns():
+    ok = answer(blocks=[{"type": "chart", "chart": "histogram", "x": "", "y": ["total"], "evidence_ref": "q1"}])
+    bad = answer(blocks=[{"type": "chart", "chart": "histogram", "x": "", "y": ["volume"], "evidence_ref": "q1"}])
+    assert check(ok) == [] and any("volume" in x for x in check(bad))

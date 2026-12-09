@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Route = Literal["rag", "sql_analytics", "hybrid", "clarification", "out_of_scope"]
 ExecutionMode = Literal["single", "multi", "investigation"]
@@ -38,13 +38,35 @@ class Table(_Model):
     evidence_ref: str
 
 
+ChartKind = Literal["bar", "line", "area", "stacked_bar", "stacked_area", "pie", "donut", "scatter", "histogram", "box",
+                    "heatmap", "funnel", "bullet"]
+CARTESIAN = {"bar", "line", "area", "stacked_bar", "stacked_area"}
+
+
 class Chart(_Model):
+    """A chart of one result table; `x` and `y` name its columns. What they mean depends on `chart` (see BlockSpec)."""
+
     type: Literal["chart"]
-    chart: Literal["bar", "line"]
-    x: str
+    chart: ChartKind
+    x: str = ""
     y: list[str]
     evidence_ref: str
     title: str = ""
+
+    @model_validator(mode="after")
+    def _columns_fit_the_kind(self) -> "Chart":
+        n, k = len(self.y), self.chart
+        if k in CARTESIAN | {"scatter"} and (not self.x or n < 1):
+            raise ValueError(f"a {k} chart needs an x column and at least one y column")
+        if k in {"pie", "donut", "funnel", "histogram"} and n != 1:
+            raise ValueError(f"a {k} chart takes one value column in y")
+        if k in {"heatmap", "bullet"} and n != 2:
+            raise ValueError(f"a {k} chart takes two columns in y ({'row label, value' if k == 'heatmap' else 'actual, target'})")
+        if k in {"pie", "donut", "funnel", "bullet", "heatmap"} and not self.x:
+            raise ValueError(f"a {k} chart needs an x column")
+        if k == "box" and (n < 1 or (self.x and n != 1)):
+            raise ValueError("a box plot takes one value column in y when x groups it, else one or more value columns")
+        return self
 
 
 class TextBlock(_Model):

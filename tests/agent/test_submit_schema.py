@@ -70,3 +70,15 @@ def test_a_forced_answer_still_gets_one_repair(make_assistant):
     r = a.ask("c1", "How much did Padma sell?")
     assert r.answer.status == "supported" and len(model.calls) == 3
     assert any("Not accepted" in str(m.content) for m in model.calls[2])
+
+
+def test_block_spec_offers_every_chart_kind_and_says_how_to_use_it():
+    import typing
+
+    from app.agent.models import Chart
+    kinds = set(typing.get_args(Chart.model_fields["chart"].annotation))
+    spec_kinds = set(typing.get_args(typing.get_args(BlockSpec.model_fields["chart"].annotation)[0]))
+    assert kinds == spec_kinds and len(kinds) == 13
+    doc = BlockSpec.__doc__ + BlockSpec.model_fields["chart"].description + BlockSpec.model_fields["y"].description
+    for kind in kinds:
+        assert kind in doc, kind

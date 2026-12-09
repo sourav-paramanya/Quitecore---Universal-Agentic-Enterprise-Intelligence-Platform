@@ -15,7 +15,7 @@ import sqlalchemy
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent.models import Budget, CitationItem, Evidence, FinalAnswer
+from app.agent.models import Budget, ChartKind, CitationItem, Evidence, FinalAnswer
 from app.agent.numbers import extract_numbers
 from app.analytics import analysis
 from app.analytics.calculations import CALCULATIONS
@@ -152,11 +152,26 @@ class ClarifyArgs(BaseModel):
     options: list[str] = Field(default_factory=list)
 
 
+CHART_KINDS_DOC = (
+    "chart: the kind. x and y name columns of the evidence table. "
+    "bar: compare values (x category, y one or more value columns). "
+    "line: change over time (x time, y value columns). area: change over time, total emphasised (as line). "
+    "stacked_bar: parts of a total per category (x category, y the part columns). "
+    "stacked_area: parts of a total over time (as stacked_bar). "
+    "pie / donut: share of one whole, at most about 6 parts (x label, y [value]). "
+    "scatter: relationship of two numbers (x numeric, y numeric columns). "
+    "histogram: how values are distributed (y [value]; x empty). "
+    "box: spread and outliers (y one or more value columns, x empty; or x = group and y [value]). "
+    "heatmap: a value over two categories (x column category, y [row category, value]). "
+    "funnel: stages falling away (x stage in order, y [value]). "
+    "bullet: actual against target per row (x label, y [actual, target]).")
+
+
 class BlockSpec(BaseModel):
     """One UI block. Set `type` and only that type's fields:
     metric_card: label, value, evidence_ref (unit, period optional);
     table: columns, rows, evidence_ref;
-    chart: chart (bar|line), x (column name), y (column names), evidence_ref (title optional);
+    chart: chart (kind, x, y per the kind below), evidence_ref (title optional);
     text: markdown;
     citations: items (each: source document|knowledge_db, filename, page, chunk_id)."""
 
@@ -171,9 +186,9 @@ class BlockSpec(BaseModel):
     period: str | None = Field(default=None, description="metric_card: the period the value covers")
     columns: list[str] | None = Field(default=None, description="table: column names")
     rows: list[list[str | float | None]] | None = Field(default=None, description="table: rows of cell values")
-    chart: Literal["bar", "line"] | None = Field(default=None, description="chart: bar or line")
-    x: str | None = Field(default=None, description="chart: the evidence column for the x axis")
-    y: list[str] | None = Field(default=None, description="chart: the evidence columns plotted")
+    chart: ChartKind | None = Field(default=None, description=CHART_KINDS_DOC)
+    x: str | None = Field(default=None, description="chart: the evidence column named by the chart kind (see chart)")
+    y: list[str] | None = Field(default=None, description="chart: the evidence columns named by the chart kind (see chart)")
     title: str | None = Field(default=None, description="chart: title")
     markdown: str | None = Field(default=None, description="text: Markdown text")
     items: list[CitationItem] | None = Field(default=None, description="citations: the sources used")

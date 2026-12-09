@@ -106,6 +106,18 @@ figure svg text.val { fill: var(--ink); font-variant-numeric: tabular-nums; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .key.line { height: 2px; width: 14px; border-radius: 1px; }
+.legend .key.dot { border-radius: 50%; }
+.legend .key.tick { width: 3px; height: 14px; background: var(--ink); border-radius: 2px; }
+.pie { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.pie svg { flex: none; width: 240px; }
+.pielegend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 220px; font-size: 13.5px; }
+.pielegend li { display: grid; grid-template-columns: 12px 1fr auto 52px; gap: 8px; align-items: center; padding: 3px 0; }
+.pielegend .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pielegend b { font-variant-numeric: tabular-nums; }
+.pielegend .pc { color: var(--ink2); text-align: right; font-variant-numeric: tabular-nums; }
+.ramp { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink2); margin: 4px 0 2px; }
+.ramp i { display: block; width: 160px; height: 8px; border-radius: 4px; }
+figure .understood { margin-top: 2px; }
 details { font-size: 13px; }
 summary { cursor: pointer; color: var(--ink2); width: fit-content; border-radius: 4px; }
 details[open] > summary { margin-bottom: 8px; }
@@ -278,7 +290,8 @@ function dataTable(columns, rows, limit = 12) {
   return el("div", null, el("div", {class: "tablebox"}, el("table", null, el("thead", null, el("tr", null, ths)), tbody)), more);
 }
 
-// ---- charts (SVG): one axis, thin marks, hover tooltip, legend for 2+ series, data table beside every chart ----
+// ---- charts (SVG): thirteen kinds, each drawn from the evidence table its block names. Thin marks, recessive grid,
+// hover tooltip, a legend for 2+ series, and the table behind every chart one click away ----
 const tip = $("tip");
 function showTip(evt, title, rows, lineKeys) {
   tip.replaceChildren(el("div", {class: "t", text: title}), ...rows.map(([color, value, name]) => el("div", {class: "r"},
@@ -297,92 +310,357 @@ function niceTicks(min, max, count = 4) {
   for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.abs(v) < step / 1e6 ? 0 : +v.toPrecision(12));
   return ticks;
 }
-function chart(block, data) {
-  const fig = el("figure", null, el("figcaption", {text: block.title || block.y.join(", ")}));
-  const fail = (why) => { fig.append(el("div", {class: "understood", text: why})); return fig; };
-  if (!data || !data.rows || !data.rows.length) return fail("No data was sent for this chart.");
-  const xi = data.columns.indexOf(block.x), names = block.y.filter((c) => data.columns.includes(c)).slice(0, 8);
-  if (xi < 0 || !names.length) return fail("The chart's columns are not in its data.");
-  const val = (r, c) => { const v = r[data.columns.indexOf(c)]; return v == null || v === "" || !isFinite(Number(v)) ? null : Number(v); };
-  const rows = data.rows, n = rows.length, k = names.length, isLine = block.chart === "line";
-  const xs = rows.map((r) => cell(r[xi])), series = names.map((c) => rows.map((r) => val(r, c)));
-  const all = series.flat().filter((v) => v != null);
-  if (!all.length) return fail("The chart's values are not numbers.");
-  const color = (i) => `var(--s${i + 1})`;
-  const W = 720, H = 260, L = 52, R = isLine && k === 1 ? 64 : 16, T = 18, B = 30, pw = W - L - R, ph = H - T - B;
-  const ticks = niceTicks(isLine ? Math.min(...all) : Math.min(0, ...all), isLine ? Math.max(...all) : Math.max(0, ...all));
-  const lo = ticks[0], hi = ticks[ticks.length - 1], sy = (v) => T + ph - ((v - lo) / (hi - lo)) * ph;
-  const compact = Math.max(Math.abs(lo), Math.abs(hi)) >= 10000;
-  const tick = (v) => compact ? new Intl.NumberFormat("en-US", {notation: "compact", maximumFractionDigits: 1}).format(v) : fmt(v);
-  const root = svg("svg", {viewBox: `0 0 ${W} ${H}`, role: "img",
-    "aria-label": `${isLine ? "Line" : "Bar"} chart: ${block.title || names.join(", ")} by ${block.x}. The data table follows.`});
+const color = (i) => `var(--s${(i % 8) + 1})`;
+const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const unique = (xs) => [...new Set(xs)];
+const compactFmt = (ticks) => {
+  const big = Math.max(...ticks.map(Math.abs)) >= 10000;
+  return (v) => big ? new Intl.NumberFormat("en-US", {notation: "compact", maximumFractionDigits: 1}).format(v) : fmt(v);
+};
+const svgRoot = (W, H, label) => svg("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label});
+const legendOf = (names, shape) => names.map((c, j) => el("span", null,
+  el("span", {class: "key" + (shape ? " " + shape : ""), style: `background:${color(j)}`}), c));
+function hover(node, onMove, onLeave) {
+  node.addEventListener("pointermove", onMove);
+  node.addEventListener("pointerleave", () => { if (onLeave) onLeave(); hideTip(); });
+  return node;
+}
+// bar with a 4px rounded data end, square at its baseline (up or down)
+function barPath(x, y, w, base, r = 4) {
+  const up = y < base, h = Math.abs(base - y), rr = Math.min(r, w / 2, h), s = up ? 1 : -1;
+  return `M${x},${base}V${y + s * rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + s * rr}V${base}Z`;
+}
+function yAxis(root, ticks, sy, L, right, tick, baseAt) {
   for (const t of ticks) {
-    root.append(svg("line", {x1: L, x2: W - R, y1: sy(t), y2: sy(t), stroke: t === 0 && lo < 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1}));
+    root.append(svg("line", {x1: L, x2: right, y1: sy(t), y2: sy(t), stroke: "var(--grid)", "stroke-width": 1}));
     root.append(svg("text", {x: L - 8, y: sy(t) + 4, "text-anchor": "end"}, tick(t)));
   }
-  root.append(svg("line", {x1: L, x2: W - R, y1: sy(Math.max(lo, 0)), y2: sy(Math.max(lo, 0)), stroke: "var(--axis)", "stroke-width": 1}));
-  const band = pw / n, cx = (i) => isLine ? L + (n === 1 ? pw / 2 : (i * pw) / (n - 1)) : L + band * (i + 0.5);
+  root.append(svg("line", {x1: L, x2: right, y1: sy(baseAt), y2: sy(baseAt), stroke: "var(--axis)", "stroke-width": 1}));
+}
+
+// -- bar, line, area, stacked_bar, stacked_area --
+function cartesian(block, t) {
+  const kind = block.chart, names = block.y.slice(0, 8), k = names.length, n = t.n;
+  const stacked = kind === "stacked_bar" || kind === "stacked_area";
+  const lineLike = kind === "line" || kind === "area" || kind === "stacked_area", filled = kind === "area" || kind === "stacked_area";
+  const xs = t.rows.map((r) => t.text(r, block.x)), series = names.map((c) => t.rows.map((r) => t.num(r, c)));
+  if (!series.flat().some((v) => v != null)) return {why: "The chart's values are not numbers."};
+  // [from, to] of every segment: stacked parts pile up from zero (negatives downwards); others start at zero
+  const seg = names.map(() => Array(n));
+  for (let i = 0; i < n; i++) {
+    let p = 0, q = 0;
+    names.forEach((_, j) => {
+      const v = series[j][i] ?? 0;
+      if (!stacked) seg[j][i] = [0, v];
+      else if (v >= 0) { seg[j][i] = [p, p + v]; p += v; } else { seg[j][i] = [q + v, q]; q += v; }
+    });
+  }
+  const tops = seg.flat().flatMap((s) => s), withZero = !lineLike || filled;
+  const ticks = niceTicks(withZero ? Math.min(0, ...tops) : Math.min(...series.flat().filter((v) => v != null)),
+                          withZero ? Math.max(0, ...tops) : Math.max(...series.flat().filter((v) => v != null)));
+  const W = 720, H = 260, L = 52, R = lineLike && !stacked && k === 1 ? 64 : 16, T = 18, B = 30, pw = W - L - R, ph = H - T - B;
+  const lo = ticks[0], hi = ticks[ticks.length - 1], sy = (v) => T + ph - ((v - lo) / (hi - lo)) * ph, tick = compactFmt(ticks);
+  const baseAt = Math.max(lo, Math.min(0, hi)), base = sy(baseAt);
+  const root = svgRoot(W, H, `${kind.replace("_", " ")} chart: ${block.title || names.join(", ")} by ${block.x}. The data table follows.`);
+  yAxis(root, ticks, sy, L, W - R, tick, baseAt);
+  const band = pw / n, cx = (i) => lineLike ? L + (n === 1 ? pw / 2 : (i * pw) / (n - 1)) : L + band * (i + 0.5);
   const every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / 72))));
   xs.forEach((x, i) => {
     if (i % every && i !== n - 1) return;
     if (i === n - 1 && i % every && (n - 1) % every < every / 2) return;
     const max = Math.max(4, Math.floor((pw / Math.ceil(n / every)) / 6.5));
-    root.append(svg("text", {x: cx(i), y: H - 10, "text-anchor": isLine && i === 0 ? "start" : isLine && i === n - 1 ? "end" : "middle"},
-      x.length > max ? x.slice(0, max - 1) + "…" : x));
+    root.append(svg("text", {x: cx(i), y: H - 10, "text-anchor": lineLike && i === 0 ? "start" : lineLike && i === n - 1 ? "end" : "middle"}, short(x, max)));
   });
-  const tipRows = (i) => names.map((c, j) => [color(j), series[j][i] == null ? "–" : fmt(series[j][i]), c]);
+  const tipRows = (i) => {
+    const rows = names.map((c, j) => [color(j), series[j][i] == null ? "–" : fmt(series[j][i]), c]);
+    if (stacked) rows.push(["var(--ink2)", fmt(series.reduce((s, v) => s + (v[i] ?? 0), 0)), "Total"]);
+    return rows;
+  };
 
-  if (isLine) {
-    series.forEach((vals, j) => {
-      let d = "", pen = false, last = -1;
-      vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${cx(i)},${sy(v)}`; pen = true; last = i; });
-      root.append(svg("path", {d, fill: "none", stroke: color(j), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
-      if (last < 0) return;
-      root.append(svg("circle", {cx: cx(last), cy: sy(vals[last]), r: 4, fill: color(j), stroke: "var(--surface)", "stroke-width": 2}));
-      if (k === 1) root.append(svg("text", {x: cx(last) + 9, y: sy(vals[last]) + 4, class: "val"}, fmt(vals[last])));
-    });
+  if (lineLike) {
+    const pts = (j) => seg[j].map((s, i) => [cx(i), sy(s[1]), series[j][i] != null]);
+    if (kind === "stacked_area") {
+      names.forEach((_, j) => {
+        const top = seg[j].map((s, i) => `${i ? "L" : "M"}${cx(i)},${sy(s[1])}`).join(""), bottom = seg[j].map((s, i) => `L${cx(seg[j].length - 1 - i)},${sy(seg[j][seg[j].length - 1 - i][0])}`).join("");
+        root.append(svg("path", {d: `${top}${bottom}Z`, fill: color(j), "fill-opacity": 0.85, stroke: "var(--surface)", "stroke-width": 1.5, "stroke-linejoin": "round"}));
+      });
+    } else {
+      series.forEach((vals, j) => {
+        let d = "", pen = false, last = -1, first = -1;
+        vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? "L" : "M"}${cx(i)},${sy(v)}`; pen = true; last = i; if (first < 0) first = i; });
+        if (last < 0) return;
+        if (filled && first >= 0) {
+          const run = vals.map((v, i) => [v, i]).filter(([v]) => v != null);
+          root.append(svg("path", {d: `M${cx(run[0][1])},${base}` + run.map(([v, i]) => `L${cx(i)},${sy(v)}`).join("") + `L${cx(run[run.length - 1][1])},${base}Z`, fill: color(j), "fill-opacity": 0.1}));
+        }
+        root.append(svg("path", {d, fill: "none", stroke: color(j), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
+        root.append(svg("circle", {cx: cx(last), cy: sy(vals[last]), r: 4, fill: color(j), stroke: "var(--surface)", "stroke-width": 2}));
+        if (k === 1) root.append(svg("text", {x: cx(last) + 9, y: sy(vals[last]) + 4, class: "val"}, fmt(vals[last])));
+      });
+    }
     const hair = svg("line", {y1: T, y2: T + ph, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden"});
-    const dots = series.map((_, j) => svg("circle", {r: 4, fill: color(j), stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden"}));
+    const dots = names.map((_, j) => svg("circle", {r: 4, fill: color(j), stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden"}));
     const hit = svg("rect", {x: L, y: T, width: pw, height: ph, fill: "transparent"});
-    hit.addEventListener("pointermove", (e) => {
+    hover(hit, (e) => {
       const box = root.getBoundingClientRect(), px = ((e.clientX - box.left) / box.width) * W;
       const i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((px - L) / pw) * (n - 1))));
       hair.setAttribute("x1", cx(i)); hair.setAttribute("x2", cx(i)); hair.setAttribute("visibility", "visible");
       dots.forEach((dot, j) => {
         const v = series[j][i];
         dot.setAttribute("visibility", v == null ? "hidden" : "visible");
-        if (v != null) { dot.setAttribute("cx", cx(i)); dot.setAttribute("cy", sy(v)); }
+        if (v != null) { dot.setAttribute("cx", cx(i)); dot.setAttribute("cy", sy(seg[j][i][1])); }
       });
       showTip(e, xs[i], tipRows(i), true);
-    });
-    hit.addEventListener("pointerleave", () => { hair.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); hideTip(); });
+    }, () => { hair.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); });
     root.append(hair, ...dots, hit);
   } else {
-    const gap = 2, bw = Math.max(1, Math.min(24, (band * 0.8 - gap * (k - 1)) / k)), group = bw * k + gap * (k - 1), base = sy(Math.max(lo, 0));
-    const washes = [];
-    rows.forEach((_, i) => {
+    const gap = 2, washes = [];
+    const bw = stacked ? Math.max(1, Math.min(24, band * 0.6)) : Math.max(1, Math.min(24, (band * 0.8 - gap * (k - 1)) / k));
+    const group = stacked ? bw : bw * k + gap * (k - 1);
+    for (let i = 0; i < n; i++) {
       const wash = svg("rect", {x: L + band * i, y: T, width: band, height: ph, fill: "var(--wash)", visibility: "hidden"});
       washes.push(wash);
       root.append(wash);
-      series.forEach((vals, j) => {
-        const v = vals[i];
+      const lastUp = stacked ? names.reduce((m, _, j) => (seg[j][i][1] > seg[j][i][0] && seg[j][i][1] > 0 ? j : m), -1) : -1;
+      names.forEach((_, j) => {
+        const v = series[j][i];
         if (v == null || v === 0) return;
-        const x = cx(i) - group / 2 + j * (bw + gap), y = sy(v), up = v > 0, r = Math.min(4, bw / 2, Math.abs(y - base)), s = up ? 1 : -1;
-        root.append(svg("path", {fill: color(j), d: `M${x},${base}V${y + s * r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + s * r}V${base}Z`}));
-        if (n * k <= 12) root.append(svg("text", {x: x + bw / 2, y: up ? y - 6 : y + 14, "text-anchor": "middle", class: "val"}, fmt(v)));
+        const x = stacked ? cx(i) - bw / 2 : cx(i) - group / 2 + j * (bw + gap);
+        if (!stacked) {
+          root.append(svg("path", {fill: color(j), d: barPath(x, sy(v), bw, base)}));
+          if (n * k <= 12) root.append(svg("text", {x: x + bw / 2, y: v > 0 ? sy(v) - 6 : sy(v) + 14, "text-anchor": "middle", class: "val"}, fmt(v)));
+          return;
+        }
+        const [from, to] = seg[j][i], y1 = sy(to), y2 = sy(from) - gap, h = y2 - y1;  // a 2px surface gap between parts
+        if (h < 1) return;
+        root.append(j === lastUp ? svg("path", {fill: color(j), d: barPath(x, y1, bw, y2)})
+                                 : svg("rect", {x, y: y1, width: bw, height: h, fill: color(j)}));
       });
-    });
-    rows.forEach((_, i) => {
+    }
+    for (let i = 0; i < n; i++) {
       const hit = svg("rect", {x: L + band * i, y: T, width: band, height: ph, fill: "transparent"});
-      hit.addEventListener("pointermove", (e) => { washes[i].setAttribute("visibility", "visible"); showTip(e, xs[i], tipRows(i), false); });
-      hit.addEventListener("pointerleave", () => { washes[i].setAttribute("visibility", "hidden"); hideTip(); });
+      hover(hit, (e) => { washes[i].setAttribute("visibility", "visible"); showTip(e, xs[i], tipRows(i), false); },
+        () => washes[i].setAttribute("visibility", "hidden"));
       root.append(hit);
-    });
+    }
   }
-  if (k > 1) fig.append(el("div", {class: "legend"}, names.map((c, j) => el("span", null,
-    el("span", {class: "key" + (isLine ? " line" : ""), style: `background:${color(j)}`}), c))));
-  fig.append(root, el("details", null, el("summary", {text: `View data (${n} rows)`}),
-    dataTable([block.x, ...names], rows.map((r) => [r[xi], ...names.map((c) => { const v = val(r, c); return v == null ? r[data.columns.indexOf(c)] : v; })]))));
+  return {node: root, legend: k > 1 ? legendOf(names, lineLike ? "line" : "") : null};
+}
+
+// -- pie and donut: shares of one whole; more than six parts fold into "Other" --
+function pie(block, t) {
+  const donut = block.chart === "donut";
+  let parts = t.rows.map((r) => ({label: t.text(r, block.x), v: t.num(r, block.y[0])})).filter((p) => p.v != null && p.v > 0);
+  if (!parts.length) return {why: "There is nothing positive to show as shares."};
+  parts.sort((a, b) => b.v - a.v);
+  if (parts.length > 6) parts = [...parts.slice(0, 5), {label: "Other", v: parts.slice(5).reduce((s, p) => s + p.v, 0), other: true}];
+  const total = parts.reduce((s, p) => s + p.v, 0), S = 240, C = S / 2, R = 108, r = donut ? 66 : 0;
+  const fill = (p, i) => (p.other ? "var(--axis)" : color(i)), share = (v) => (v / total * 100).toFixed(v / total < 0.1 ? 1 : 0) + "%";
+  const root = svgRoot(S, S, `${donut ? "Donut" : "Pie"} chart: ${block.title || block.y[0]} by ${block.x}. The data table follows.`);
+  root.style.maxWidth = S + "px";
+  const slices = [];
+  let a0 = -Math.PI / 2;
+  parts.forEach((p, i) => {
+    const a1 = a0 + (p.v / total) * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0, pt = (rad, a) => [C + rad * Math.cos(a), C + rad * Math.sin(a)];
+    let node;
+    if (parts.length === 1) node = donut ? svg("circle", {cx: C, cy: C, r: (R + r) / 2, fill: "none", stroke: fill(p, i), "stroke-width": R - r})
+                                         : svg("circle", {cx: C, cy: C, r: R, fill: fill(p, i)});
+    else {
+      const [x0, y0] = pt(R, a0), [x1, y1] = pt(R, a1), [u0, v0] = pt(r, a0), [u1, v1] = pt(r, a1);
+      node = svg("path", {fill: fill(p, i), stroke: "var(--surface)", "stroke-width": 2, "stroke-linejoin": "round",
+        d: donut ? `M${x0},${y0}A${R},${R} 0 ${big} 1 ${x1},${y1}L${u1},${v1}A${r},${r} 0 ${big} 0 ${u0},${v0}Z`
+                 : `M${C},${C}L${x0},${y0}A${R},${R} 0 ${big} 1 ${x1},${y1}Z`});
+    }
+    slices.push(node);
+    hover(node, (e) => { slices.forEach((s, j) => { s.style.opacity = j === i ? 1 : 0.55; }); showTip(e, p.label, [[fill(p, i), fmt(p.v), share(p.v)]], false); },
+      () => slices.forEach((s) => { s.style.opacity = 1; }));
+    root.append(node);
+    a0 = a1;
+  });
+  if (donut) root.append(svg("text", {x: C, y: C - 2, "text-anchor": "middle", class: "val", style: "font-size:20px;font-weight:600"}, fmt(total)),
+                         svg("text", {x: C, y: C + 16, "text-anchor": "middle"}, "Total"));
+  const list = el("ul", {class: "pielegend"}, parts.map((p, i) => el("li", null,
+    el("span", {class: "key", style: `background:${fill(p, i)}`}), el("span", {class: "nm", text: p.label}),
+    el("b", {text: fmt(p.v)}), el("span", {class: "pc", text: share(p.v)}))));
+  return {node: el("div", {class: "pie"}, root, list), derived: true};
+}
+
+// -- scatter: two numbers per point --
+function scatter(block, t) {
+  const names = block.y.slice(0, 8), pts = names.map((c) => t.rows.map((r) => [t.num(r, block.x), t.num(r, c)]).filter(([a, b]) => a != null && b != null));
+  const all = pts.flat();
+  if (!all.length) return {why: "The chart's values are not numbers."};
+  const xt = niceTicks(Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0])), 5), yt = niceTicks(Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1])));
+  const W = 720, H = 300, L = 56, R = 16, T = 26, B = 44, pw = W - L - R, ph = H - T - B, xlo = xt[0], xhi = xt[xt.length - 1], ylo = yt[0], yhi = yt[yt.length - 1];
+  const sx = (v) => L + ((v - xlo) / (xhi - xlo)) * pw, sy = (v) => T + ph - ((v - ylo) / (yhi - ylo)) * ph, xtick = compactFmt(xt), ytick = compactFmt(yt);
+  const root = svgRoot(W, H, `Scatter chart of ${names.join(", ")} against ${block.x}. The data table follows.`);
+  yAxis(root, yt, sy, L, W - R, ytick, ylo);
+  xt.forEach((v) => root.append(svg("text", {x: sx(v), y: H - 24, "text-anchor": "middle"}, xtick(v))));
+  root.append(svg("text", {x: L + pw / 2, y: H - 6, "text-anchor": "middle"}, block.x), svg("text", {x: L, y: 14}, names.length === 1 ? names[0] : ""));
+  pts.forEach((list, j) => list.forEach(([a, b]) => {
+    root.append(svg("circle", {cx: sx(a), cy: sy(b), r: 4.5, fill: color(j), "fill-opacity": 0.9, stroke: "var(--surface)", "stroke-width": 2}));
+    const hit = svg("circle", {cx: sx(a), cy: sy(b), r: 12, fill: "transparent"});  // a hit area far bigger than the dot
+    hover(hit, (e) => showTip(e, `${block.x}: ${fmt(a)}`, [[color(j), fmt(b), names[j]]], false));
+    root.append(hit);
+  }));
+  return {node: root, legend: names.length > 1 ? legendOf(names, "dot") : null};
+}
+
+// -- histogram: how one number is distributed --
+function histogram(block, t) {
+  const vals = t.rows.map((r) => t.num(r, block.y[0])).filter((v) => v != null);
+  if (!vals.length) return {why: "The chart's values are not numbers."};
+  const min = Math.min(...vals), max = Math.max(...vals), bins = min === max ? 1 : Math.max(5, Math.min(20, Math.ceil(Math.sqrt(vals.length))));
+  const step = (max - min) / bins || 1, counts = Array(bins).fill(0);
+  vals.forEach((v) => { counts[Math.min(bins - 1, Math.floor((v - min) / step))]++; });
+  const top = Math.max(...counts), ticks = top <= 5 ? Array.from({length: top + 1}, (_, i) => i) : niceTicks(0, top);
+  const W = 720, H = 260, L = 52, R = 16, T = 18, B = 34, pw = W - L - R, ph = H - T - B, hi = ticks[ticks.length - 1], sy = (v) => T + ph - (v / hi) * ph;
+  const root = svgRoot(W, H, `Histogram of ${block.y[0]}: ${vals.length} values in ${bins} bins. The data table follows.`);
+  yAxis(root, ticks, sy, L, W - R, fmt, 0);
+  const bw = pw / bins, edge = (i) => min + i * step, labelEvery = Math.ceil((bins + 1) / 7);
+  for (let i = 0; i <= bins; i += labelEvery) root.append(svg("text", {x: L + i * bw, y: H - 12, "text-anchor": "middle"}, fmt(+edge(i).toPrecision(4))));
+  counts.forEach((c, i) => {
+    const x = L + i * bw + 1;
+    if (c) root.append(svg("path", {fill: color(0), d: barPath(x, sy(c), Math.max(1, bw - 2), sy(0))}));
+    if (c && bins <= 12) root.append(svg("text", {x: x + (bw - 2) / 2, y: sy(c) - 6, "text-anchor": "middle", class: "val"}, String(c)));
+    const hit = svg("rect", {x: L + i * bw, y: T, width: bw, height: ph, fill: "transparent"});
+    hover(hit, (e) => showTip(e, `${fmt(+edge(i).toPrecision(4))} – ${fmt(+edge(i + 1).toPrecision(4))}`, [[color(0), String(c), "values"]], false));
+    root.append(hit);
+  });
+  return {node: root, derived: true};
+}
+
+// -- box plot: median, quartiles, whiskers (1.5 x IQR) and outliers --
+function quantile(sorted, p) {
+  const i = (sorted.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+function boxStats(vals) {
+  const s = vals.slice().sort((a, b) => a - b), q1 = quantile(s, 0.25), med = quantile(s, 0.5), q3 = quantile(s, 0.75), iqr = q3 - q1;
+  const inside = s.filter((v) => v >= q1 - 1.5 * iqr && v <= q3 + 1.5 * iqr);
+  return {n: s.length, q1, med, q3, lo: inside[0], hi: inside[inside.length - 1], out: s.filter((v) => v < q1 - 1.5 * iqr || v > q3 + 1.5 * iqr)};
+}
+function box(block, t) {
+  let groups;
+  if (block.x) {
+    const by = new Map();
+    t.rows.forEach((r) => { const v = t.num(r, block.y[0]); if (v != null) { const g = t.text(r, block.x); by.set(g, [...(by.get(g) || []), v]); } });
+    groups = [...by].map(([name, vals]) => ({name, vals}));
+  } else groups = block.y.map((c) => ({name: c, vals: t.rows.map((r) => t.num(r, c)).filter((v) => v != null)}));
+  groups = groups.filter((g) => g.vals.length).slice(0, 12);
+  if (!groups.length) return {why: "The chart's values are not numbers."};
+  const stats = groups.map((g) => boxStats(g.vals)), flat = groups.flatMap((g) => g.vals);
+  const ticks = niceTicks(Math.min(...flat), Math.max(...flat)), W = 720, H = 280, L = 52, R = 16, T = 18, B = 34, pw = W - L - R, ph = H - T - B;
+  const lo = ticks[0], hi = ticks[ticks.length - 1], sy = (v) => T + ph - ((v - lo) / (hi - lo)) * ph, band = pw / groups.length, bw = Math.min(44, band * 0.5);
+  const root = svgRoot(W, H, `Box plot of ${block.y.join(", ")}. The data table follows.`);
+  yAxis(root, ticks, sy, L, W - R, compactFmt(ticks), lo);
+  groups.forEach((g, i) => {
+    const s = stats[i], x = L + band * (i + 0.5), c = color(i), max = Math.max(4, Math.floor(band / 6.5));
+    root.append(svg("text", {x, y: H - 12, "text-anchor": "middle"}, short(g.name, max)));
+    root.append(svg("line", {x1: x, x2: x, y1: sy(s.hi), y2: sy(s.lo), stroke: c, "stroke-width": 2}));
+    [s.hi, s.lo].forEach((v) => root.append(svg("line", {x1: x - bw / 4, x2: x + bw / 4, y1: sy(v), y2: sy(v), stroke: c, "stroke-width": 2})));
+    root.append(svg("rect", {x: x - bw / 2, y: sy(s.q3), width: bw, height: Math.max(1, sy(s.q1) - sy(s.q3)), rx: 3, fill: c, "fill-opacity": 0.22, stroke: c, "stroke-width": 2}));
+    root.append(svg("line", {x1: x - bw / 2, x2: x + bw / 2, y1: sy(s.med), y2: sy(s.med), stroke: "var(--ink)", "stroke-width": 2}));
+    s.out.forEach((v) => root.append(svg("circle", {cx: x, cy: sy(v), r: 3.5, fill: c, stroke: "var(--surface)", "stroke-width": 2})));
+    const hit = svg("rect", {x: L + band * i, y: T, width: band, height: ph, fill: "transparent"});
+    hover(hit, (e) => showTip(e, `${g.name} (${s.n} values)`, [[c, fmt(s.hi), "Upper whisker"], [c, fmt(s.q3), "Q3"], [c, fmt(s.med), "Median"], [c, fmt(s.q1), "Q1"], [c, fmt(s.lo), "Lower whisker"]]
+      .concat(s.out.length ? [[c, String(s.out.length), "Outliers"]] : []), false));
+    root.append(hit);
+  });
+  return {node: root, derived: true};
+}
+
+// -- heatmap: a value over two categories (x = columns, y[0] = rows, y[1] = value) --
+function heatmap(block, t) {
+  const [rowCol, valCol] = block.y, cols = unique(t.rows.map((r) => t.text(r, block.x))).slice(0, 30), rowsU = unique(t.rows.map((r) => t.text(r, rowCol))).slice(0, 20);
+  const val = new Map();
+  t.rows.forEach((r) => { const v = t.num(r, valCol); if (v != null) val.set(t.text(r, rowCol) + "\u0000" + t.text(r, block.x), v); });
+  if (!val.size) return {why: "The chart's values are not numbers."};
+  const vs = [...val.values()], vmin = Math.min(...vs), vmax = Math.max(...vs);
+  const W = 720, Lw = 120, R = 16, T = 8, B = 34, cw = (W - Lw - R) / cols.length, ch = 28, H = T + rowsU.length * ch + B;
+  const pct = (v) => (vmax === vmin ? 60 : 12 + (88 * (v - vmin)) / (vmax - vmin)), ramp = (p) => `color-mix(in srgb, var(--s1) ${p}%, var(--surface))`;
+  const root = svgRoot(W, H, `Heatmap of ${valCol} by ${rowCol} and ${block.x}. The data table follows.`);
+  rowsU.forEach((rw, i) => {
+    root.append(svg("text", {x: Lw - 8, y: T + i * ch + ch / 2 + 4, "text-anchor": "end"}, short(rw, 18)));
+    cols.forEach((cl, j) => {
+      const v = val.get(rw + "\u0000" + cl);
+      if (v == null) return;
+      const x = Lw + j * cw, y = T + i * ch, p = pct(v);
+      const cellNode = svg("rect", {x: x + 1, y: y + 1, width: Math.max(1, cw - 2), height: ch - 2, rx: 3, style: `fill:${ramp(p)}`});
+      hover(cellNode, (e) => showTip(e, `${rw} · ${cl}`, [[ramp(p), fmt(v), valCol]], false));
+      root.append(cellNode);
+      if (cols.length * rowsU.length <= 80 && cw >= 34) root.append(svg("text", {x: x + cw / 2, y: y + ch / 2 + 4, "text-anchor": "middle", style: `fill:${p > 55 ? "#fff" : "var(--ink)"};pointer-events:none`}, fmt(v)));
+    });
+  });
+  const every = Math.max(1, Math.ceil(cols.length / Math.max(1, Math.floor((W - Lw - R) / 64))));
+  cols.forEach((cl, j) => { if (j % every === 0) root.append(svg("text", {x: Lw + j * cw + cw / 2, y: H - 12, "text-anchor": "middle"}, short(cl, 10))); });
+  const key = el("div", {class: "ramp"}, el("span", {text: fmt(vmin)}), el("i", {style: `background:linear-gradient(to right, ${ramp(12)}, ${ramp(100)})`}), el("span", {text: fmt(vmax)}));
+  return {node: el("div", null, root, key)};
+}
+
+// -- funnel: stages falling away, in the order given --
+function funnel(block, t) {
+  const stages = t.rows.map((r) => ({label: t.text(r, block.x), v: t.num(r, block.y[0])})).filter((s) => s.v != null && s.v >= 0).slice(0, 12);
+  if (!stages.length) return {why: "The chart's values are not numbers."};
+  const max = Math.max(...stages.map((s) => s.v)) || 1, W = 720, Lw = 150, Rw = 90, pw = W - Lw - Rw, rowH = 30, H = stages.length * rowH + 8;
+  const root = svgRoot(W, H, `Funnel of ${block.y[0]} by ${block.x}. The data table follows.`);
+  stages.forEach((s, i) => {
+    const w = Math.max(2, (s.v / max) * pw), y = 4 + i * rowH;
+    root.append(svg("text", {x: Lw - 8, y: y + 16, "text-anchor": "end"}, short(s.label, 22)));
+    const bar = svg("rect", {x: Lw + (pw - w) / 2, y, width: w, height: 24, rx: 4, fill: color(0)});
+    hover(bar, (e) => showTip(e, s.label, [[color(0), fmt(s.v), block.y[0]]]
+      .concat(i ? [["var(--ink2)", (s.v / stages[i - 1].v * 100).toFixed(0) + "%", "of the previous stage"]] : [])
+      .concat(i ? [["var(--ink2)", (s.v / stages[0].v * 100).toFixed(0) + "%", "of the first stage"]] : []), false));
+    root.append(bar, svg("text", {x: Lw + pw + 8, y: y + 16, class: "val"}, fmt(s.v)));
+  });
+  return {node: root, derived: true};
+}
+
+// -- bullet: actual (bar) against target (tick) per row; y = [actual, target] --
+function bullet(block, t) {
+  const [aCol, tCol] = block.y, items = t.rows.map((r) => ({label: t.text(r, block.x), a: t.num(r, aCol), g: t.num(r, tCol)})).filter((x) => x.a != null).slice(0, 12);
+  if (!items.length) return {why: "The chart's values are not numbers."};
+  const ticks = niceTicks(0, Math.max(...items.flatMap((x) => [x.a, x.g ?? 0]))), hi = ticks[ticks.length - 1], tick = compactFmt(ticks);
+  const W = 720, Lw = 150, Rw = 110, pw = W - Lw - Rw, rowH = 40, T = 6, H = T + items.length * rowH + 26, sx = (v) => Lw + (v / hi) * pw;
+  const root = svgRoot(W, H, `Bullet chart of ${aCol} against ${tCol} by ${block.x}. The data table follows.`);
+  ticks.forEach((v) => {
+    root.append(svg("line", {x1: sx(v), x2: sx(v), y1: T, y2: H - 22, stroke: "var(--grid)", "stroke-width": 1}));
+    root.append(svg("text", {x: sx(v), y: H - 6, "text-anchor": "middle"}, tick(v)));
+  });
+  items.forEach((x, i) => {
+    const y = T + i * rowH, mid = y + rowH / 2;
+    root.append(svg("text", {x: Lw - 8, y: mid + 4, "text-anchor": "end"}, short(x.label, 22)));
+    root.append(svg("rect", {x: Lw, y: mid - 9, width: pw, height: 18, rx: 4, fill: "var(--wash)"}));
+    root.append(svg("rect", {x: Lw, y: mid - 5, width: Math.max(1, sx(x.a) - Lw), height: 10, rx: 3, fill: color(0)}));
+    if (x.g != null) root.append(svg("line", {x1: sx(x.g), x2: sx(x.g), y1: mid - 13, y2: mid + 13, stroke: "var(--ink)", "stroke-width": 2.5, "stroke-linecap": "round"}));
+    root.append(svg("text", {x: Lw + pw + 8, y: mid + 4, class: "val"}, x.g == null ? fmt(x.a) : `${fmt(x.a)} / ${fmt(x.g)}`));
+    const hit = svg("rect", {x: 0, y, width: W, height: rowH, fill: "transparent"});
+    hover(hit, (e) => showTip(e, x.label, [[color(0), fmt(x.a), aCol]].concat(x.g == null ? [] : [["var(--ink)", fmt(x.g), tCol]]), false));
+    root.append(hit);
+  });
+  return {node: root, legend: [el("span", null, el("span", {class: "key", style: `background:${color(0)}`}), aCol),
+                               el("span", null, el("span", {class: "key tick"}), tCol)]};
+}
+
+const DRAW = {bar: cartesian, line: cartesian, area: cartesian, stacked_bar: cartesian, stacked_area: cartesian, pie, donut: pie,
+              scatter, histogram, box, heatmap, funnel, bullet};
+function chart(block, data) {
+  const fig = el("figure", null, el("figcaption", {text: block.title || block.y.join(", ")}));
+  const fail = (why) => { fig.append(el("div", {class: "understood", text: why})); return fig; };
+  if (!data || !data.rows || !data.rows.length) return fail("No data was sent for this chart.");
+  const col = (c) => data.columns.indexOf(c), used = [block.x, ...block.y].filter(Boolean);
+  if (used.some((c) => col(c) < 0)) return fail("The chart's columns are not in its data.");
+  const draw = DRAW[block.chart];
+  if (!draw) return fail("This chart kind is not supported: " + block.chart);
+  const t = {rows: data.rows, n: data.rows.length, text: (r, c) => cell(r[col(c)]),
+             num: (r, c) => { const v = r[col(c)]; return v == null || v === "" || !isFinite(Number(v)) ? null : Number(v); }};
+  const made = draw(block, t);
+  if (made.why) return fail(made.why);
+  if (made.legend) fig.append(el("div", {class: "legend"}, made.legend));
+  fig.append(made.node);
+  if (made.derived) fig.append(el("div", {class: "understood", text: "Shares, counts and quartiles are derived in the page from the data table."}));
+  fig.append(el("details", null, el("summary", {text: `View data (${t.n} rows)`}),
+    dataTable(used, data.rows.map((r) => used.map((c) => { const v = t.num(r, c); return v == null ? r[col(c)] : v; })))));
   return fig;
 }
 

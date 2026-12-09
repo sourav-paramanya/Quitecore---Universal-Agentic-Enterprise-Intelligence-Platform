@@ -85,8 +85,13 @@ Finishing:
   supply") the user wants the number, not the definition; query the data.
 - Understanding hints in the user's message are candidates computed by code; use them when they fit, ignore them
   when they do not, and use resolve_entities / find_metric / resolve_period to check.
-- Blocks: metric_card for a single headline figure, table for two or more rows, chart (bar/line) for a time series of
-  three or more points, citations for documents and glossary entries. Every block's evidence_ref must be in evidence_refs.
+- Blocks: metric_card for a single headline figure, table for two or more rows, chart when the shape of the data is the
+  answer, citations for documents and glossary entries. Every block's evidence_ref must be in evidence_refs.
+  Chart kinds by what the data shows: bar (compare categories), line or area (change over time, three or more points),
+  stacked_bar or stacked_area (parts of a total, per category or over time), pie or donut (share of one whole, at
+  most about 6 parts), scatter (relationship of two numbers), histogram (distribution of one number), box (spread and
+  outliers), heatmap (a value over two categories, e.g. day by company), funnel (stages falling away), bullet (actual
+  against target). A user who names a chart kind gets that kind when the data fits it; say plainly when it does not.
 
 Database tables (use get_schema for details):
 {catalogue}
