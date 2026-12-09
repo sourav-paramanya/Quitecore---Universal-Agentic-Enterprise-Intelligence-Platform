@@ -1,6 +1,7 @@
 """Read the numbers a person sees in text: Bangla or ASCII digits, Western or Indian grouping, scale words."""
 
 import re
+import unicodedata
 
 from pydantic import BaseModel
 
@@ -30,6 +31,83 @@ class NumberToken(BaseModel):
     scaled: bool = False
 
 
+# ---- numbers written as words (a language fact, not domain vocabulary) ------------------------
+
+_EN_UNITS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+    "seventeen eighteen nineteen".split())}
+_EN_TENS = {w: 10 * (i + 2) for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split())}
+_BN_1_100 = (
+    "এক দুই তিন চার পাঁচ ছয় সাত আট নয় দশ এগারো বারো তেরো চৌদ্দ পনেরো ষোল সতেরো আঠারো উনিশ বিশ "
+    "একুশ বাইশ তেইশ চব্বিশ পঁচিশ ছাব্বিশ সাতাশ আঠাশ ঊনত্রিশ ত্রিশ একত্রিশ বত্রিশ তেত্রিশ চৌত্রিশ পঁয়ত্রিশ ছত্রিশ "
+    "সাঁইত্রিশ আটত্রিশ ঊনচল্লিশ চল্লিশ একচল্লিশ বিয়াল্লিশ তেতাল্লিশ চুয়াল্লিশ পঁয়তাল্লিশ ছেচল্লিশ সাতচল্লিশ আটচল্লিশ "
+    "ঊনপঞ্চাশ পঞ্চাশ একান্ন বাহান্ন তিপ্পান্ন চুয়ান্ন পঞ্চান্ন ছাপ্পান্ন সাতান্ন আটান্ন ঊনষাট ষাট একষট্টি বাষট্টি তেষট্টি "
+    "চৌষট্টি পঁয়ষট্টি ছেষট্টি সাতষট্টি আটষট্টি ঊনসত্তর সত্তর একাত্তর বাহাত্তর তিয়াত্তর চুয়াত্তর পঁচাত্তর ছিয়াত্তর সাতাত্তর "
+    "আটাত্তর ঊনআশি আশি একাশি বিরাশি তিরাশি চুরাশি পঁচাশি ছিয়াশি সাতাশি অষ্টআশি ঊননব্বই নব্বই একানব্বই বিরানব্বই "
+    "তিরানব্বই চুরানব্বই পঁচানব্বই ছিয়ানব্বই সাতানব্বই আটানব্বই নিরানব্বই একশো"
+).split()
+_WORD_VALUES: dict[str, float] = {**_EN_UNITS, **_EN_TENS}
+_WORD_VALUES.update({unicodedata.normalize("NFC", w): i for i, w in enumerate(_BN_1_100, start=1)})
+_WORD_VALUES.update({unicodedata.normalize("NFC", w): v for w, v in {"ছয়": 6, "একশ": 100, "উনিশ": 19}.items()})
+_HUNDREDS = {"hundred", "শো", "শত", "শ"}
+_WORD_SCALES = {unicodedata.normalize("NFC", k): v for k, v in _SCALES.items()}
+_CONNECTORS = {"and"}
+_LONE_ONE = {"one", unicodedata.normalize("NFC", "এক")}
+_BN_CLASSIFIERS = tuple(unicodedata.normalize("NFC", s) for s in ("টি", "টা", "জন", "খানা"))
+_WORD = re.compile(r"[A-Za-z]+|[\u0980-\u09FF]+")
+
+
+def _word_value(word: str) -> tuple[str, float | None]:
+    w = unicodedata.normalize("NFC", word).casefold()
+    if w in _WORD_VALUES:
+        return "num", _WORD_VALUES[w]
+    if w in _HUNDREDS:
+        return "hundred", 100
+    if w in _WORD_SCALES:
+        return "scale", _WORD_SCALES[w]
+    if w in _CONNECTORS:
+        return "and", None
+    for suffix in _BN_CLASSIFIERS:  # পঁয়তাল্লিশটি → পঁয়তাল্লিশ
+        if w.endswith(suffix) and w[: -len(suffix)] in _WORD_VALUES:
+            return "num", _WORD_VALUES[w[: -len(suffix)]]
+    return "other", None
+
+
+def _word_numbers(text: str, taken: list[tuple[int, int]]) -> list["NumberToken"]:
+    words = [(m.start(), m.end(), m.group(0), *_word_value(m.group(0))) for m in _WORD.finditer(text)]
+    out: list[NumberToken] = []
+    i = 0
+    while i < len(words):
+        start, end, raw, kind, value = words[i]
+        if kind != "num" or any(s <= start < e for s, e in taken):
+            i += 1
+            continue
+        total, current, j, last_end, parts = 0.0, 0.0, i, end, []
+        while j < len(words):
+            s, e, w, k, v = words[j]
+            if k == "num":
+                current += v
+            elif k == "hundred":
+                current = (current or 1) * 100
+            elif k == "scale":
+                total += (current or 1) * v
+                current = 0
+            elif k == "and" and j + 1 < len(words) and words[j + 1][3] in ("num", "hundred"):
+                j += 1
+                continue
+            else:
+                break
+            parts.append(w)
+            last_end = e
+            j += 1
+        value = total + current
+        lone_one = len(parts) == 1 and unicodedata.normalize("NFC", parts[0]).casefold() in _LONE_ONE
+        if parts and not lone_one:
+            out.append(NumberToken(value=value, raw=" ".join(parts), start=start, end=last_end, scaled=True))
+        i = max(j, i + 1)
+    return out
+
+
 def find_numbers(text: str) -> list[NumberToken]:
     """Numbers with their positions (positions refer to the Bangla-digit-translated text, same length)."""
     t = text.translate(_BN_DIGITS)
@@ -46,7 +124,8 @@ def find_numbers(text: str) -> list[NumberToken]:
             value *= _SCALES[s.group(1).casefold()]
             end, scaled = s.end(), True
         out.append(NumberToken(value=value, raw=raw, start=m.start(), end=end, scaled=scaled))
-    return out
+    out += _word_numbers(t, [(n.start, n.end) for n in out])
+    return sorted(out, key=lambda n: n.start)
 
 
 def extract_numbers(text: str) -> list[float]:

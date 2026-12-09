@@ -1,0 +1,37 @@
+from app.agent.models import Evidence, FinalAnswer
+from app.agent.numbers import extract_numbers
+from app.agent.validator import validate_answer
+from app.knowledge.structured_kb import load_knowledge_base
+from app.sql.executor import QueryResult
+
+
+def test_english_number_words():
+    assert extract_numbers("twelve thousand five hundred MT") == [12500.0]
+    assert extract_numbers("two lakh tons and forty-five fields") == [200000.0, 45.0]
+    assert extract_numbers("one hundred and five") == [105.0]
+    assert extract_numbers("1.5 million tons") == [1500000.0]
+
+
+def test_bangla_number_words():
+    assert extract_numbers("বারো হাজার টন") == [12000.0]
+    assert extract_numbers("দুই লাখ টন") == [200000.0]
+    assert extract_numbers("পঁয়তাল্লিশটি ক্ষেত্র") == [45.0]
+    assert extract_numbers("একশো পাঁচ") == [105.0]
+
+
+def test_ordinary_words_are_not_numbers():
+    for text in ["one of the companies", "the first month", "প্রথম মাসে", "এক কথায়", "no one knows", "someone"]:
+        assert extract_numbers(text) == [], text
+
+
+def test_mixed_digits_and_words():
+    assert extract_numbers("2 lakh 50 thousand") == [200000.0, 50000.0]
+
+
+def test_validator_flags_number_words_not_in_evidence():
+    kb = load_knowledge_base()
+    ev = {"q1": Evidence(source_type="sql", source_id="q1", description="x", content={}, execution_status="success")}
+    res = {"q1": QueryResult(columns=["total"], rows=[(10439.0,)], row_count=1, truncated=False)}
+    a = FinalAnswer(route="sql_analytics", execution_mode="single", status="supported", language="bn",
+                    answer_text="বিক্রি প্রায় বারো হাজার MT।", evidence_refs=["q1"])
+    assert validate_answer(a, ev, res, kb, "bikri koto?")
