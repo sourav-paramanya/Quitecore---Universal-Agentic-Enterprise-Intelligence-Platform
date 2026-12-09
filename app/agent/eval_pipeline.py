@@ -36,5 +36,6 @@ class AssistantPipeline:
             input_tokens=reply.usage["input_tokens"],
             output_tokens=reply.usage["output_tokens"],
             latency_s=reply.latency_ms / 1000,
-            interpreted_query=a.interpreted_query,  # the scored (last) turn only, not replayed history
+            interpreted_query=a.interpreted_query,
+            investigation_started=reply.investigation_started,  # the scored (last) turn only, not replayed history
         )

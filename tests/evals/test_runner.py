@@ -153,3 +153,23 @@ def test_runner_prefers_pipeline_reported_latency():
     ds = load_dataset(MINI_VALID)
     rep = run_eval(ds, SelfTimedPipeline(), case_ids={"doc-001"})
     assert rep.scores[0].latency_s == 0.01
+
+
+def test_runner_gives_investigation_cases_180s():
+    from evals.runner import case_timeout
+    from evals.schema import EvalCase
+
+    base = {"id": "x", "question": "q", "language": "en", "category": "investigation", "as_of": "2026-10-12"}
+    inv = EvalCase.model_validate({**base, "expected": {"route": "sql_analytics", "execution_mode": "investigation", "status": "partial"}})
+    single = EvalCase.model_validate({**base, "category": "direct_sql", "expected": {"route": "sql_analytics", "execution_mode": "single", "status": "supported"}})
+    assert case_timeout(inv, 120.0) == 180.0 and case_timeout(single, 120.0) == 120.0
+    assert case_timeout(inv.model_copy(update={"history": ["a"]}), 120.0) == 360.0
+
+
+def test_oracle_sets_investigation_started():
+    from evals.schema import Dataset, EvalCase
+
+    c = EvalCase.model_validate({"id": "i", "question": "why?", "language": "en", "category": "investigation", "as_of": "2026-10-12",
+                                 "expected": {"route": "sql_analytics", "execution_mode": "investigation", "status": "partial", "values": [1.0]}})
+    ds = Dataset(directory=Path("."), cases=[c], golden={})
+    assert OraclePipeline(ds).answer("why?", as_of=c.as_of).investigation_started is True

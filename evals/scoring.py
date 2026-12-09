@@ -18,7 +18,7 @@ from evals.schema import (
 class LatencyBudgets(BaseModel):
     single: float = 6.0
     multi: float = 15.0
-    investigation: float = 60.0
+    investigation: float = 90.0
 
     def for_mode(self, mode: ExecutionMode | None) -> float:
         return getattr(self, mode or "single")
@@ -77,6 +77,9 @@ def _checks(case: EvalCase, expected_numbers: list[float], r: PipelineResult) ->
             )
         )
     checks.append(CheckResult(name="status", passed=r.status == e.status, detail=f"expected {e.status}, got {r.status}"))
+    if e.execution_mode == "investigation":
+        checks.append(CheckResult(name="investigation_tool", passed=r.investigation_started,
+                                  detail="" if r.investigation_started else "start_investigation was not invoked"))
     if e.entities:
         missing = [f"{x.type}:{x.id}" for x in e.entities if x not in set(r.entities)]
         checks.append(CheckResult(name="entities", passed=not missing, detail=f"missing {missing}" if missing else ""))

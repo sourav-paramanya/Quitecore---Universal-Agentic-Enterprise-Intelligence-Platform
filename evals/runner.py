@@ -36,6 +36,7 @@ class OraclePipeline:
             status=e.status,
             entities=e.entities,
             citations=e.citations,
+            investigation_started=e.execution_mode == "investigation",
             numbers=self._ds.expected_numbers(case),
             answer_text=" ".join(e.must_mention),
         )
@@ -51,6 +52,14 @@ def _assistant(ds: Dataset) -> Pipeline:
 
 
 PIPELINES: dict[str, Callable[[Dataset], Pipeline]] = {"oracle": OraclePipeline, "assistant": _assistant}
+
+
+INVESTIGATION_TIMEOUT_S = 180.0  # 2 x the 90 s investigation budget, so an in-flight call cannot become an error
+
+
+def case_timeout(case: EvalCase, timeout_s: float) -> float:
+    base = max(timeout_s, INVESTIGATION_TIMEOUT_S) if case.expected.execution_mode == "investigation" else timeout_s
+    return base * (len(case.history) + 1)
 
 
 class EvalReport(BaseModel):
@@ -72,7 +81,7 @@ def _run_case(case: EvalCase, pipeline: Pipeline, expected_numbers: list[float],
         except BaseException as e:  # a failing pipeline (even SystemExit) must not stop the run
             outcome["error"] = e
 
-    timeout_s = timeout_s * (len(case.history) + 1)
+    timeout_s = case_timeout(case, timeout_s)
     started = time.perf_counter()
     worker = threading.Thread(target=call, daemon=True, name=f"eval-{case.id}")
     worker.start()

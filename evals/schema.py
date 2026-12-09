@@ -92,7 +92,8 @@ class PipelineResult(_Model):
     input_tokens: int = 0
     output_tokens: int = 0
     latency_s: float | None = None
-    interpreted_query: str = ""  # set by pipelines that time the scored turn themselves (e.g. after history)
+    interpreted_query: str = ""
+    investigation_started: bool = False  # the investigation tool was actually invoked (not just claimed)  # set by pipelines that time the scored turn themselves (e.g. after history)
 
 
 class GoldenEntry(_Model):

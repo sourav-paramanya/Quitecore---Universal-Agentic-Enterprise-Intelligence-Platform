@@ -278,3 +278,93 @@
     tolerance_pct: 1.0
     tolerance_abs: 0.1
   notes: level for stock; quantity for sales
+
+- id: iv-011
+  question: "Which marketing companies drove the change in total oil sales from August to September 2026?"
+  language: en
+  category: investigation
+  as_of: 2026-10-12
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: supported
+    periods: [{start: 2026-08-01, end: 2026-09-01}, {start: 2026-09-01, end: 2026-10-01}]
+    metrics: [oil_sales]
+    tables: [oil_sale, organization_info]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id)),
+      o AS (SELECT org_id, SUM(CASE WHEN report_date >= '2026-08-01' AND report_date < '2026-09-01' THEN sale END) AS aug,
+        SUM(CASE WHEN report_date >= '2026-09-01' AND report_date < '2026-10-01' THEN sale END) AS sep
+        FROM s WHERE report_date >= '2026-08-01' AND report_date < '2026-10-01' GROUP BY org_id)
+      SELECT oi.org_short_name, o.aug, o.sep FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.org_id
+  notes: "contribution: per-company Aug and Sep totals; the answer should name which companies' change made up the total change."
+
+- id: iv-012
+  question: "গত ছয় মাসে ডিজেল বিক্রির প্রবণতা কেমন, আর কেন?"
+  language: bn
+  category: investigation
+  as_of: 2026-10-12
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: partial
+    mentions: [{type: oil_product, id: 19}, {type: oil_product, id: 12}]
+    periods: [{start: 2026-04-01, end: 2026-10-01}]
+    metrics: [oil_sales]
+    tables: [oil_sale]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT to_char(report_date, 'YYYY-MM') AS month, SUM(sale) FROM s
+      WHERE oil_product_id IN (12, 19) AND report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1 ORDER BY 1
+  notes: "trend over six months of Diesel (HSD + Diesel); the data shows the direction, not its cause."
+
+- id: iv-013
+  question: "gato 3 mash e Barapukuria er kon kon din er koyla utpadon asswabhabik chilo?"
+  language: banglish
+  category: investigation
+  as_of: 2026-08-12
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: supported
+    mentions: [{type: coal_mine, id: 20}]
+    periods: [{start: 2026-05-01, end: 2026-08-01}]
+    metrics: [coal_production]
+    tables: [coal_daily_production]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    reference_sql: |-
+      WITH c AS (SELECT * FROM coal_daily_production WHERE id IN (SELECT MAX(id) FROM coal_daily_production WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id)),
+      d AS (SELECT report_date::date AS day, SUM(quantity_mt) AS q FROM c WHERE org_id = 20
+        AND report_date >= '2026-05-01' AND report_date < '2026-08-01' GROUP BY 1),
+      f AS (SELECT percentile_cont(0.25) WITHIN GROUP (ORDER BY q) AS q1, percentile_cont(0.75) WITHIN GROUP (ORDER BY q) AS q3 FROM d)
+      SELECT to_char(d.day, 'YYYY-MM-DD') AS day, d.q FROM d, f
+      WHERE d.q < f.q1 - 1.5 * (f.q3 - f.q1) OR d.q > f.q3 + 1.5 * (f.q3 - f.q1) ORDER BY d.day
+  notes: "outliers by the IQR rule (1.5 x IQR fences) over daily production May-Jul 2026 (as_of 2026-08-12); golden = the outlier days' quantities."
+
+- id: iv-014
+  question: "Compare each distribution company's average daily supply in August and September 2026."
+  language: en
+  category: investigation
+  as_of: 2026-10-12
+  expected:
+    route: sql_analytics
+    execution_mode: investigation
+    status: supported
+    periods: [{start: 2026-08-01, end: 2026-09-01}, {start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_distribution_daily]
+    tables: [gas_distribution, organization_info]
+    tolerance_pct: 1.0
+    tolerance_abs: 0.1
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE id IN (SELECT MAX(id) FROM gas_distribution WHERE report_date >= '2024-07-01' GROUP BY report_date, org_id, sector_id)),
+      d AS (SELECT report_date::date AS d, org_id, SUM(supply) AS day_total FROM g
+        WHERE report_date >= '2026-08-01' AND report_date < '2026-10-01' GROUP BY 1, 2),
+      o AS (SELECT org_id, AVG(CASE WHEN d < '2026-09-01' THEN day_total END) AS aug, AVG(CASE WHEN d >= '2026-09-01' THEN day_total END) AS sep
+        FROM d GROUP BY org_id)
+      SELECT oi.org_short_name, o.aug, o.sep FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.org_id
+  notes: "rate; compare per company, August vs September."

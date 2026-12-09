@@ -124,7 +124,7 @@ def test_latency_does_not_affect_passed():
 def test_budget_follows_execution_mode():
     assert B.for_mode(None) == 6.0
     assert B.for_mode("multi") == 15.0
-    assert B.for_mode("investigation") == 60.0
+    assert B.for_mode("investigation") == 90.0
 
 
 def test_not_applicable_checks_are_omitted():
@@ -152,10 +152,24 @@ def test_case_tolerance_abs_is_used():
 
 
 def test_latency_defaults_phase2():
-    assert (LatencyBudgets().single, LatencyBudgets().multi, LatencyBudgets().investigation) == (6.0, 15.0, 60.0)
+    assert (LatencyBudgets().single, LatencyBudgets().multi, LatencyBudgets().investigation) == (6.0, 15.0, 90.0)
 
 
 def test_zwj_is_ignored_in_mentions():
     case = make_case(must_mention=["র‍্যাব"])  # contains U+200D
     r = result_for(case, answer_text="র্যাব")
     assert check(score_case(case, [], r, 1.0, B), "must_mention").passed
+
+
+def test_investigation_tool_check_requires_actual_invocation():
+    case = make_case(execution_mode="investigation", status="partial")
+    claimed = result_for(case)  # mode claimed, tool never invoked
+    s = score_case(case, [], claimed, 1.0, B)
+    assert not check(s, "investigation_tool").passed and check(s, "execution_mode").passed and not s.passed
+    real = result_for(case, investigation_started=True)
+    assert check(score_case(case, [], real, 1.0, B), "investigation_tool").passed
+
+
+def test_no_investigation_check_for_other_modes():
+    case = make_case()
+    assert "investigation_tool" not in names(score_case(case, [], result_for(case), 1.0, B))

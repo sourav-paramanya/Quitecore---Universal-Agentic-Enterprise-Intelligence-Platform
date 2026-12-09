@@ -15,7 +15,7 @@ CATEGORY_TARGETS: dict[str, int] = {
     "company_knowledge": 27,
     "direct_sql": 47,
     "comparison": 26,
-    "investigation": 10,
+    "investigation": 14,
     "hybrid": 10,
     "unanswerable": 12,
     "ambiguous": 10,
