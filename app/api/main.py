@@ -30,6 +30,22 @@ ZERO = {t: {"input_tokens": 0, "output_tokens": 0} for t in TIERS}
 PRICE_FIELDS = ("fast_price_in_per_1m", "fast_price_out_per_1m", "reasoning_price_in_per_1m", "reasoning_price_out_per_1m")
 
 
+CHAT_STREAM_DOC = """Streams the work on one question as Server-Sent Events, then the answer:
+
+- `progress`: `{"message"}` (and `{"plan"}` when an investigation starts)
+- `tool`: `{"name", "summary"}` for each tool step (SQL, documents, analysis ...)
+- `final_answer`: the validated answer, same payload as `POST /chat/sync`
+- `error`: `{"message"}`
+
+The answer is sent whole in `final_answer`, after every number in it has been checked against the evidence; the
+steps before it stream as they happen. Read the stream with `fetch` + a stream reader (EventSource cannot POST), or
+`curl -N`. Swagger's "Try it out" waits for the whole stream before showing it."""
+
+SSE_EXAMPLE = ('event: progress\ndata: {"message": "Analysing the question"}\n\n'
+               'event: tool\ndata: {"name": "run_sql", "summary": "Padma total"}\n\n'
+               'event: final_answer\ndata: {"exchange_id": "...", "answer": {"status": "supported", "answer_text": "..."}}\n\n')
+
+
 class ChatRequest(BaseModel):
     conversation_id: str = Field(min_length=1, max_length=128)
     message: str = Field(min_length=1, max_length=4000)
@@ -199,7 +215,10 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
             raise HTTPException(status_code=500, detail=FAILURE)
         return answered(exchange_id, req, at, reply)
 
-    @app.post("/chat", dependencies=[Depends(require_key)])
+    @app.post("/chat", dependencies=[Depends(require_key)], response_class=EventSourceResponse,
+              summary="Ask a question (streaming, Server-Sent Events)",
+              description=CHAT_STREAM_DOC, responses={200: {"description": "A text/event-stream of events",
+                                                            "content": {"text/event-stream": {"example": SSE_EXAMPLE}}}})
     async def chat(req: ChatRequest) -> EventSourceResponse:
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()

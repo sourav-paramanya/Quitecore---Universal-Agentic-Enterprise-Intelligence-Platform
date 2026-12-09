@@ -361,3 +361,9 @@ def test_readme_docker_explains_data_ownership():
     from pathlib import Path
     readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
     assert "chown -R 1000:1000 ./data" in readme
+
+
+def test_openapi_shows_chat_as_a_server_sent_event_stream(make_client):
+    op = make_client().get("/openapi.json").json()["paths"]["/chat"]["post"]
+    assert list(op["responses"]["200"]["content"]) == ["text/event-stream"]
+    assert "stream" in op["summary"].lower() and "final_answer" in op["description"]
