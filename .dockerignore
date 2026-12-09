@@ -1,0 +1,14 @@
+venv/
+.venv/
+data/
+.env
+.env.*
+.git/
+docs/
+tests/
+evals/
+.superpowers/
+quitecore.egg-info/
+**/__pycache__/
+.pytest_cache/
+*.pyc

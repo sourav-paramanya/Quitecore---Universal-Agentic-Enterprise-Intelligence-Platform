@@ -270,3 +270,10 @@ def test_chat_after_failed_warm_start_retries_build(tmp_path):
         wait_until(lambda: c.get("/ready").json()["checks"]["assistant"].startswith("failed"))
         assert c.post("/chat/sync", json=BODY, headers=H).status_code == 200
         assert c.get("/ready").json()["checks"]["assistant"] == "ok"
+
+
+def test_readme_documents_every_route(make_client):
+    from pathlib import Path
+    readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+    routes = {r.path for r in make_client().app.routes if getattr(r, "include_in_schema", False)}
+    assert routes and sorted(p for p in routes if p not in readme) == []

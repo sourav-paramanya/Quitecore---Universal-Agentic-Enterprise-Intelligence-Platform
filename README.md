@@ -97,6 +97,47 @@ app/
 
 This is the proposed logical structure; existing working modules should be reused and refactored rather than rewritten.
 
+## API for the UI
+
+This repository is the backend. The real UI is built separately against the endpoints below; `GET /` serves a single
+demo page for trying them. Everyone sees the same data; one shared key protects the API.
+
+**Auth:** send `X-API-Key: <APP_API_KEY>` on every endpoint except `/`, `/health` and `/ready`.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /chat` | Ask a question; the answer streams as Server-Sent Events. Body: `{"conversation_id": "...", "message": "..."}` (message ≤ 4000 chars). |
+| `POST /chat/sync` | Same question, one JSON response (the `final_answer` payload below). |
+| `GET /conversations/{conversation_id}` | Every past exchange of a conversation, oldest first: `exchange_id`, `created_at`, `question`, `outcome` (`answered` / `error` / `cancelled`), `reply` (the `/chat/sync` payload; null unless answered). 404 if unknown. The UI keeps its own conversation ids; there is no list of all conversations. |
+| `GET /usage?from=YYYY-MM-DD&to=YYYY-MM-DD` | Questions, outcomes and tokens per UTC day (inclusive; default the last 30 days) and in `total`, with `cost` when token prices are set (otherwise `cost: null` and a `cost_note`). |
+| `GET /health` | Liveness: `{"status": "ok"}`. |
+| `GET /ready` | Readiness: 200 when the assistant is built and the database, document store, LLM settings and app state work; 503 with `"status": "degraded"` and per-check results otherwise. |
+
+**SSE events of `POST /chat`:**
+- `progress`: `{"message"}`, and `{"plan"}` when an investigation starts.
+- `tool`: `{"name", "summary"}` for each tool step.
+- `final_answer`: `{exchange_id, answer, usage, usage_by_tier, latency_ms, calculations, investigation_started, block_data}`.
+  - `answer` holds `status`, `route`, `execution_mode`, `language`, `answer_text` (Markdown), `blocks` (metric cards, tables, charts, citations), `source_comparisons` and `limitations`.
+  - `block_data` holds the rows behind each chart block.
+- `error`: `{"message"}`. Internal details are never sent.
+
+**Settings** (environment or `.env`):
+- `APP_API_KEY`: the shared key.
+- `CORS_ORIGINS`: comma-separated browser origins allowed to call the API. Empty means CORS is off.
+- `APP_HOST`, `APP_PORT`: where `python -m app` listens.
+- `LOG_LEVEL`: logs are JSON lines on stdout, one `ask` line per question.
+- `FAST_PRICE_IN_PER_1M`, `FAST_PRICE_OUT_PER_1M`, `REASONING_PRICE_IN_PER_1M`, `REASONING_PRICE_OUT_PER_1M`, `PRICE_CURRENCY`: token prices per one million tokens, per model tier.
+- `APP_STATE_PATH`: the SQLite file for conversation memory and the exchange history.
+
+**Run with Docker:**
+
+```bash
+docker build -t quitecore .
+docker run --env-file .env -p 8000:8000 -v ./data:/app/data -v quitecore-models:/models quitecore
+```
+
+`data/` holds the app state, the document index and the source documents. `/models` caches the embedding model, which is downloaded on first start. `knowledge_db/` is baked into the image; mount a volume over `/app/knowledge_db` to change vocabulary without a rebuild.
+
 ## Technology
 
 - **Backend:** FastAPI
