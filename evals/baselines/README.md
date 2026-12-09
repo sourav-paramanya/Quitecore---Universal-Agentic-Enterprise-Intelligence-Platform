@@ -19,7 +19,28 @@ Phase 2 "done" targets (spec §6): overall ≥ 70%, direct_sql ≥ 80%, false 's
 
 ## Runs
 
-_None yet._
+### 2026-12-09 — Gemini `gemini-3.5-flash-lite` (both tiers), `intfloat/multilingual-e5-large`
+
+Report: `evals/reports/20261209-144145-assistant.md`. **Not a fair measure of the model**: two defects found by this run
+block most answers (below); rerun after fixing them.
+
+| Measure | Value |
+|---|---|
+| Overall | **20/154 (13.0%)** |
+| By category | ambiguous 4/10, company_knowledge 0/27, comparison 0/26, direct_sql 8/47, hybrid 0/13, investigation 2/14, out_of_scope 4/5, unanswerable 2/12 |
+| By language | banglish 5/51, bn 6/40, en 9/61, mixed 0/2 |
+| False 'supported' | 2/154 (1.3%) |
+| Latency p50 / p95 (s) | single 5.45 / 8.95, multi 6.36 / 9.88, investigation 10.83 / 25.77 |
+| Avg LLM calls / input tokens | 5.4 / 50,315 |
+| Weakest checks | citations 0%, must_mention 0%, entities 8.7%, execution_mode 17.0%, status 20.1% |
+
+Why: 129/154 answers ended `partial` — 112 "the answer could not be validated", 14 "token limit reached". The model
+usually found the right figures (numbers check 57.9%, e.g. Padma 10,439 MT) but its `submit_answer` blocks had invented
+shapes:
+1. **Gemini never sees the block schemas.** langchain-google-genai drops `$defs` and the discriminated union, so
+   `answer.blocks` reaches Gemini as an array of strings.
+2. **`AGENT_MAX_INPUT_TOKENS=40000` is reached after 4–6 calls** (~9k tokens per call), which forces the final answer
+   and leaves no repair turn for a schema error.
 
 ## Understanding (offline)
 
