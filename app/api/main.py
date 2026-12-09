@@ -1,24 +1,32 @@
-"""HTTP API: POST /chat (Server-Sent Events), POST /chat/sync (JSON), GET /health."""
+"""HTTP API: POST /chat (Server-Sent Events), POST /chat/sync (JSON), conversation history, usage, health.
+
+Every question is recorded once as an exchange (app-state SQLite): its history for the UI and its token usage. A
+failure to record is logged and never breaks the chat."""
 
 import asyncio
 import json
 import logging
 import threading
+import uuid
 from collections.abc import Callable
-
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
-from app.agent.graph import AskCancelled, Assistant
+from app.agent.graph import AskCancelled, Assistant, AssistantReply
 from app.core.config import Settings, get_settings
+from app.store.exchanges import TIERS, Exchange, ExchangeStore, price
 
 log = logging.getLogger("quitecore.api")
 FAILURE = "The assistant failed to answer; please try again."
 DEMO_PAGE = Path(__file__).resolve().parents[1] / "static" / "index.html"
+ZERO = {t: {"input_tokens": 0, "output_tokens": 0} for t in TIERS}
+PRICE_FIELDS = ("fast_price_in_per_1m", "fast_price_out_per_1m", "reasoning_price_in_per_1m", "reasoning_price_out_per_1m")
 
 
 class ChatRequest(BaseModel):
@@ -26,19 +34,69 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
-def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | None = None) -> FastAPI:
+def reply_payload(reply: AssistantReply, exchange_id: str) -> dict:
+    """What /chat/sync returns and what an exchange stores as its reply (JSON-safe)."""
+    payload = {"exchange_id": exchange_id, "answer": reply.answer.model_dump(), "usage": reply.usage,
+               "usage_by_tier": reply.usage_by_tier, "latency_ms": reply.latency_ms,
+               "calculations": [c.model_dump() for c in reply.calculations],
+               "investigation_started": reply.investigation_started, "block_data": reply.block_data}
+    return json.loads(json.dumps(payload, ensure_ascii=False, default=str))
+
+
+def _sum_tokens(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, int]]:
+    out = {t: {"input_tokens": 0, "output_tokens": 0} for t in TIERS}
+    for p in parts:
+        for t in TIERS:
+            for k in ("input_tokens", "output_tokens"):
+                out[t][k] += p[t][k]
+    return out
+
+
+def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | None = None,
+               store: ExchangeStore | None = None) -> FastAPI:
     app = FastAPI(title="Quitecore Enterprise Knowledge & Analytics Assistant")
     lock = threading.Lock()
-    holder: dict[str, Assistant] = {}
+    holder: dict[str, object] = {}
 
     def cfg() -> Settings:
         return settings or get_settings()
+
+    if origins := cfg().cors_origin_list:
+        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
+                           allow_headers=["X-API-Key", "Content-Type"])
 
     def get_assistant() -> Assistant:
         with lock:
             if "a" not in holder:
                 holder["a"] = assistant_factory()
-            return holder["a"]
+            return holder["a"]  # type: ignore[return-value]
+
+    def get_store() -> ExchangeStore:
+        with lock:
+            if "s" not in holder:
+                holder["s"] = store or ExchangeStore(cfg().app_state_path)
+            return holder["s"]  # type: ignore[return-value]
+
+    def record(**kw) -> None:
+        try:
+            get_store().record(Exchange(**kw))
+        except Exception:
+            log.exception("exchange not recorded", extra={"fields": {"exchange_id": kw.get("id")}})
+
+    def answered(exchange_id: str, req: ChatRequest, at: datetime, reply: AssistantReply) -> dict:
+        payload = reply_payload(reply, exchange_id)
+        a = reply.answer
+        record(id=exchange_id, conversation_id=req.conversation_id, created_at=at, question=req.message,
+               outcome="answered", status=a.status, route=a.route, execution_mode=a.execution_mode, language=a.language,
+               reply=payload, usage_by_tier=reply.usage_by_tier, llm_calls=reply.llm_calls, latency_ms=reply.latency_ms)
+        return payload
+
+    def failed(exchange_id: str, req: ChatRequest, at: datetime, outcome: str, usage=None) -> None:
+        if outcome == "error":
+            log.error("ask failed", extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.conversation_id}})
+        record(id=exchange_id, conversation_id=req.conversation_id, created_at=at, question=req.message,
+               outcome=outcome, usage_by_tier=usage or ZERO,
+               latency_ms=int((datetime.now(timezone.utc) - at).total_seconds() * 1000))
 
     def require_key(x_api_key: str | None = Header(default=None)) -> None:
         expected = cfg().app_api_key
@@ -58,19 +116,20 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
 
     @app.post("/chat/sync", dependencies=[Depends(require_key)])
     def chat_sync(req: ChatRequest) -> dict:
+        exchange_id, at = str(uuid.uuid4()), datetime.now(timezone.utc)
         try:
-            reply = get_assistant().ask(req.conversation_id, req.message)
+            reply = get_assistant().ask(req.conversation_id, req.message, exchange_id=exchange_id)
         except Exception:
             log.exception("chat/sync failed")
+            failed(exchange_id, req, at, "error")
             raise HTTPException(status_code=500, detail=FAILURE)
-        return {"answer": reply.answer.model_dump(), "usage": reply.usage, "latency_ms": reply.latency_ms,
-                "calculations": [c.model_dump() for c in reply.calculations],
-                "investigation_started": reply.investigation_started, "block_data": reply.block_data}
+        return answered(exchange_id, req, at, reply)
 
     @app.post("/chat", dependencies=[Depends(require_key)])
     async def chat(req: ChatRequest) -> EventSourceResponse:
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
+        exchange_id, at = str(uuid.uuid4()), datetime.now(timezone.utc)
 
         def on_event(kind: str, data: dict) -> None:
             loop.call_soon_threadsafe(queue.put_nowait, (kind, data))
@@ -78,15 +137,20 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         cancel = threading.Event()
 
         def work() -> None:
-            get_assistant().ask(req.conversation_id, req.message, on_event=on_event, cancel=cancel)
+            # recorded as soon as the answer exists, so a client leaving afterwards cannot turn it into "cancelled"
+            reply = get_assistant().ask(req.conversation_id, req.message, on_event=on_event, cancel=cancel,
+                                        exchange_id=exchange_id)
+            answered(exchange_id, req, at, reply)
 
         async def run() -> None:
             try:
                 await asyncio.to_thread(work)
-            except AskCancelled:
+            except AskCancelled as err:
                 log.info("chat cancelled by client disconnect")
+                failed(exchange_id, req, at, "cancelled", err.usage_by_tier or None)
             except Exception:
                 log.exception("chat failed")
+                failed(exchange_id, req, at, "error")
                 queue.put_nowait(("error", {"message": FAILURE}))
             finally:
                 queue.put_nowait(None)
@@ -103,6 +167,38 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
                 await task
 
         return EventSourceResponse(events())
+
+    @app.get("/conversations/{conversation_id}", dependencies=[Depends(require_key)])
+    def conversation(conversation_id: str) -> dict:
+        exchanges = get_store().conversation(conversation_id)
+        if not exchanges:
+            raise HTTPException(status_code=404, detail="conversation not found")
+        return {"conversation_id": conversation_id, "exchanges": [
+            {"exchange_id": e.id, "created_at": e.created_at.isoformat(), "question": e.question, "outcome": e.outcome,
+             "reply": e.reply} for e in exchanges]}
+
+    @app.get("/usage", dependencies=[Depends(require_key)])
+    def usage(start: date | None = Query(default=None, alias="from"),
+              end: date | None = Query(default=None, alias="to")) -> dict:
+        end = end or datetime.now(timezone.utc).date()
+        start = start or end - timedelta(days=29)
+        if start > end:
+            raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
+        s = cfg()
+        days = get_store().usage(start, end)
+
+        def priced(row: dict) -> dict:
+            cost, note = price(row["tokens"], s)
+            return {**row, "cost": cost, "cost_note": note}
+
+        counts = ("questions", "answered", "error", "cancelled")
+        total = {k: sum(getattr(d, k) for d in days) for k in counts}
+        total["tokens"] = _sum_tokens([d.tokens for d in days])
+        return {"from": start.isoformat(), "to": end.isoformat(), "currency": s.price_currency,
+                "prices": {f: getattr(s, f) for f in PRICE_FIELDS},
+                "days": [priced({"day": d.day.isoformat(), **{k: getattr(d, k) for k in counts}, "tokens": d.tokens})
+                         for d in days],
+                "total": priced(total)}
 
     return app
 

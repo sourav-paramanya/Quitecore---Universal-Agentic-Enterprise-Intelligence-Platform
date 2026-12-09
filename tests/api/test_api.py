@@ -12,28 +12,33 @@ from app.api.main import create_app
 from app.core.config import Settings
 from app.knowledge.structured_kb import load_knowledge_base
 from app.llm.fake import ScriptedChatModel
+from app.store.exchanges import ExchangeStore
 
 KEY = "test-key"
 SQL = "SELECT SUM(sale) AS total FROM oil_sale WHERE org_id = 23"
 
 
+USAGE = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
+
+
 def scripted():
     return [
-        AIMessage(content="", tool_calls=[{"name": "run_sql", "args": {"sql": SQL, "purpose": "Padma"}, "id": "c1"}]),
+        AIMessage(content="", tool_calls=[{"name": "run_sql", "args": {"sql": SQL, "purpose": "Padma"}, "id": "c1"}],
+                  usage_metadata=USAGE),
         AIMessage(content="", tool_calls=[{"name": "submit_answer", "id": "c2", "args": {"answer": {
             "route": "sql_analytics", "execution_mode": "single", "status": "supported", "language": "en",
-            "answer_text": "Padma sold 100 MT.", "evidence_refs": ["q1"]}}}]),
+            "answer_text": "Padma sold 100 MT.", "evidence_refs": ["q1"]}}}], usage_metadata=USAGE),
     ]
 
 
 @pytest.fixture
 def make_client(tmp_path):
-    def _make(responses=None, key=KEY, fail=False):
+    def _make(responses=None, key=KEY, fail=False, settings_kw=None, store=None):
         eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         with eng.begin() as c:
             c.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
             c.execute(text("INSERT INTO oil_sale VALUES (23, 100.0)"))
-        settings = Settings(_env_file=None, app_api_key=key)
+        settings = Settings(_env_file=None, app_api_key=key, **(settings_kw or {}))
 
         def factory():
             if fail:
@@ -41,7 +46,7 @@ def make_client(tmp_path):
             return Assistant(model=ScriptedChatModel(responses=responses if responses is not None else scripted()),
                              kb=load_knowledge_base(), engine=eng, store=None, settings=settings,
                              checkpointer=SqliteSaver(sqlite3.connect(str(tmp_path / "s.sqlite"), check_same_thread=False)))
-        return TestClient(create_app(factory, settings=settings))
+        return TestClient(create_app(factory, settings=settings, store=store or ExchangeStore(tmp_path / "state.sqlite")))
     return _make
 
 
@@ -106,3 +111,98 @@ def test_demo_page_served_without_key(make_client):
 
 def test_sync_payload_has_block_data(make_client):
     assert make_client().post("/chat/sync", json=BODY, headers={"X-API-Key": KEY}).json()["block_data"] == {}
+
+
+# ---- Phase 7: exchanges, history, usage, CORS --------------------------------------------------
+
+H = {"X-API-Key": KEY}
+
+
+def test_sync_records_exchange_and_history_returns_it(make_client):
+    c = make_client()
+    body = c.post("/chat/sync", json=BODY, headers=H).json()
+    assert body["exchange_id"] and body["usage_by_tier"]["fast"] == {"input_tokens": 200, "output_tokens": 20}
+    h = c.get("/conversations/c1", headers=H).json()
+    assert h["conversation_id"] == "c1" and len(h["exchanges"]) == 1
+    e = h["exchanges"][0]
+    assert e["exchange_id"] == body["exchange_id"] and e["outcome"] == "answered" and e["question"] == BODY["message"]
+    assert e["reply"] == body
+
+
+def test_history_unknown_404_and_needs_key(make_client):
+    c = make_client()
+    assert c.get("/conversations/nope", headers=H).status_code == 404
+    assert c.get("/conversations/nope").status_code == 401
+
+
+def test_failed_chat_is_recorded_as_error_without_reply(make_client):
+    c = make_client(fail=True)
+    assert c.post("/chat/sync", json=BODY, headers=H).status_code == 500
+    e = c.get("/conversations/c1", headers=H).json()["exchanges"][0]
+    assert e["outcome"] == "error" and e["reply"] is None
+
+
+def test_store_failure_does_not_break_chat(make_client, monkeypatch):
+    def broken(self, ex):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(ExchangeStore, "record", broken)
+    r = make_client().post("/chat/sync", json=BODY, headers=H)
+    assert r.status_code == 200 and r.json()["answer"]["answer_text"] == "Padma sold 100 MT."
+
+
+def _final(raw: str) -> dict:
+    import json
+    lines = raw.splitlines()
+    i = max(n for n, line in enumerate(lines) if line.startswith("event:") and "final_answer" in line)
+    return json.loads(next(line for line in lines[i:] if line.startswith("data:")).split(":", 1)[1])
+
+
+def test_stream_records_exchange_with_the_streamed_id(make_client):
+    c = make_client()
+    with c.stream("POST", "/chat", json=BODY, headers=H) as r:
+        raw = "".join(r.iter_text())
+    final = _final(raw)
+    e = c.get("/conversations/c1", headers=H).json()["exchanges"][0]
+    assert final["exchange_id"] == e["exchange_id"] and e["outcome"] == "answered"
+    assert e["reply"]["answer"]["answer_text"] == "Padma sold 100 MT."
+
+
+def test_disconnect_after_answer_is_recorded_answered(make_client):
+    c = make_client()
+    with c.stream("POST", "/chat", json=BODY, headers=H) as r:
+        for chunk in r.iter_text():
+            if "final_answer" in chunk:
+                break  # the client leaves right after the answer arrived
+    assert c.get("/conversations/c1", headers=H).json()["exchanges"][0]["outcome"] == "answered"
+
+
+def test_usage_endpoint_totals_and_cost(make_client):
+    c = make_client(settings_kw={"fast_price_in_per_1m": 1.0, "fast_price_out_per_1m": 2.0})
+    c.post("/chat/sync", json=BODY, headers=H)
+    u = c.get("/usage", headers=H).json()
+    assert u["currency"] == "USD" and u["prices"]["fast_price_in_per_1m"] == 1.0
+    assert len(u["days"]) == 1 and u["days"][0]["questions"] == 1 and u["days"][0]["answered"] == 1
+    assert u["total"]["questions"] == 1 and u["total"]["tokens"]["fast"] == {"input_tokens": 200, "output_tokens": 20}
+    assert u["total"]["cost"] == pytest.approx((200 * 1.0 + 20 * 2.0) / 1_000_000) and u["total"]["cost_note"] is None
+
+
+def test_usage_without_prices_has_null_cost_and_note(make_client):
+    c = make_client()
+    c.post("/chat/sync", json=BODY, headers=H)
+    t = c.get("/usage", headers=H).json()["total"]
+    assert t["cost"] is None and "FAST_PRICE_IN_PER_1M" in t["cost_note"]
+
+
+def test_usage_range_and_validation(make_client):
+    c = make_client()
+    c.post("/chat/sync", json=BODY, headers=H)
+    assert c.get("/usage?from=2026-12-05&to=2026-12-01", headers=H).status_code == 422
+    assert c.get("/usage?from=2000-01-01&to=2000-01-02", headers=H).json()["days"] == []
+    assert c.get("/usage").status_code == 401
+
+
+def test_cors_only_when_configured(make_client):
+    pre = {"Origin": "http://ui.test", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-api-key"}
+    r = make_client(settings_kw={"cors_origins": "http://ui.test"}).options("/chat/sync", headers=pre)
+    assert r.headers["access-control-allow-origin"] == "http://ui.test"
+    assert "access-control-allow-origin" not in make_client().options("/chat/sync", headers=pre).headers
