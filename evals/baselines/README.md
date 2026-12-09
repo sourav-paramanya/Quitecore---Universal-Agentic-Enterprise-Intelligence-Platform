@@ -19,6 +19,27 @@ Phase 2 "done" targets (spec §6): overall ≥ 70%, direct_sql ≥ 80%, false 's
 
 ## Runs
 
+### 2026-12-09 (run 2) — same model, after the block-schema / forced-repair / token-budget fix (`f7ce60e`)
+
+Report: `evals/reports/20261209-154803-assistant.md`.
+
+| Measure | Run 1 | Run 2 |
+|---|---|---|
+| Overall | 20/154 (13.0%) | **39/154 (25.3%)**; 39/127 (30.7%) without rate-limited cases |
+| By category | — | direct_sql 20/47, company_knowledge 10/27, ambiguous 3/10, out_of_scope 3/5, comparison 2/26, hybrid 1/13, investigation 0/14, unanswerable 0/12 |
+| False 'supported' | 1.3% | 7.4% (target ≤ 5%) |
+| Latency p50 / p95 (s) | single 5.45 / 8.95 | single 4.26 / 11.14, multi 9.52 / 15.11, investigation 15.67 / 30.48 |
+| Avg LLM calls / input tokens | 5.4 / 50,315 | 5.6 / 56,339 |
+| Checks | citations 0%, must_mention 0%, status 20% | citations 70%, must_mention 90%, status 55%, numbers 64%, entities 52%, route 66%, execution_mode 44% |
+
+Remaining failure causes:
+1. **Provider rate limit: 27/154** answers stopped with `GoogleRateLimitError` (no retry with back-off; these show as
+   route `rag`, mode null).
+2. **Unverified numbers removed: 32** answers (e.g. counts and totals the model wrote that are not in the evidence).
+3. **Label disagreements:** execution_mode multi→single (30), route hybrid↔sql_analytics (15), clarification expected
+   but answered (5).
+4. Only 9 answers still failed validation outright (was 112).
+
 ### 2026-12-09 — Gemini `gemini-3.5-flash-lite` (both tiers), `intfloat/multilingual-e5-large`
 
 Report: `evals/reports/20261209-144145-assistant.md`. **Not a fair measure of the model**: two defects found by this run
