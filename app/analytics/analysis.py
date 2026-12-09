@@ -6,6 +6,9 @@ Rule for undefined results, applied the same way everywhere (Phase 4 spec §3.2)
 """
 
 import math
+import re
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 import pandas as pd
@@ -60,12 +63,30 @@ def _values(columns: list[str], rows: list[tuple], column: str) -> tuple[list[tu
     return kept, dropped
 
 
+def _order_key(values: list[Any]):
+    """How to order x: numbers numerically, dates chronologically, text naturally ("2026-9" < "2026-10")."""
+    def is_num(v):
+        return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool)
+    if all(is_num(v) for v in values):
+        return lambda v: float(v)
+    if all(isinstance(v, (date, datetime)) for v in values):
+        return lambda v: v
+    if all(isinstance(v, str) for v in values):
+        return lambda v: tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.findall(r"\d+|\D+", v))
+    raise AnalysisError("x has mixed types (numbers, dates and text); cast it to one type in SQL")
+
+
 def trend(columns: list[str], rows: list[tuple], x: str, y: str, where: dict | None = None) -> AnalysisResult:
     xi = _col(columns, x)
     pairs, dropped = _values(columns, filter_rows(columns, rows, where), y)
     if len(pairs) < 3:
         raise AnalysisError(f"trend needs at least 3 points, got {len(pairs)}")
-    pairs.sort(key=lambda p: str(p[0][xi]))
+    xs = [p[0][xi] for p in pairs]
+    repeated = sorted({str(x) for x in xs if xs.count(x) > 1})
+    if repeated:
+        raise AnalysisError(f"x values repeat ({', '.join(repeated[:3])}); the table holds several series — use where to pick one")
+    key = _order_key(xs)
+    pairs.sort(key=lambda p: key(p[0][xi]))
     ys = [v for _, v in pairs]
     n = len(ys)
     steps = list(range(n))
@@ -169,8 +190,22 @@ def compare(l_columns: list[str], l_rows: list[tuple], r_columns: list[str], r_r
             key: str, value: str, right_value: str | None = None) -> AnalysisResult:
     lk, lv = _col(l_columns, key), _col(l_columns, value)
     rk, rv = _col(r_columns, key), _col(r_columns, right_value or value)
-    left = {str(r[lk]): _num(r[lv], value) for r in l_rows}
-    right = {str(r[rk]): _num(r[rv], right_value or value) for r in r_rows}
+    def norm_key(k: Any) -> str:  # 1, 1.0 and Decimal("1.0") are the same key
+        if isinstance(k, (int, float, Decimal)) and not isinstance(k, bool) and float(k) == int(float(k)):
+            return str(int(float(k)))
+        return str(k)
+
+    def as_map(rows: list[tuple], ki: int, vi: int, col: str, side: str) -> dict[str, float | None]:
+        out: dict[str, float | None] = {}
+        for r in rows:
+            k = norm_key(r[ki])
+            if k in out:
+                raise AnalysisError(f"duplicate key {k!r} on the {side}; aggregate in SQL so each key appears once")
+            out[k] = _num(r[vi], col)
+        return out
+
+    left = as_map(l_rows, lk, lv, value, "left")
+    right = as_map(r_rows, rk, rv, right_value or value, "right")
     keys = list(dict.fromkeys([*left, *right]))
     out = []
     for k in keys:

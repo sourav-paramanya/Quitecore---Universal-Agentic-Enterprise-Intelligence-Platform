@@ -218,7 +218,9 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         if ev is None:
             raise ValueError(f"no evidence {op.evidence_id}")
         if ev.source_type == "calculation":  # a number, a summary dict, or (analyze) a whole table
-            found = extract_numbers(json.dumps(ev.content.get("result"), ensure_ascii=False, default=str))
+            from app.agent.validator import _flatten_numbers
+
+            found = _flatten_numbers(ev.content.get("result"))  # values only, never key names
             if ev.content.get("table") and op.evidence_id in ctx.results:
                 found += [float(c) for r in ctx.results[op.evidence_id].rows for c in r
                           if isinstance(c, (int, float)) and not isinstance(c, bool)]
@@ -289,12 +291,17 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
             table = ctx.results.get(evidence_id)
             if table is None:
                 raise analysis.AnalysisError(f"no table {evidence_id}")
+            if table.truncated:
+                raise analysis.AnalysisError(f"table {evidence_id} was cut at {table.row_count} rows; aggregate in SQL "
+                                             "first so the analysis sees all the data")
             inputs = [evidence_id]
             if operation == "compare":
                 right_id = params.pop("right_evidence_id", None)
                 right = ctx.results.get(right_id) if right_id else None
                 if right is None:
                     raise analysis.AnalysisError(f"compare needs right_evidence_id naming a table, got {right_id!r}")
+                if right.truncated:
+                    raise analysis.AnalysisError(f"table {right_id} was cut at {right.row_count} rows; aggregate in SQL first")
                 inputs.append(right_id)
                 res = analysis.compare(table.columns, table.rows, right.columns, right.rows, **params)
             else:

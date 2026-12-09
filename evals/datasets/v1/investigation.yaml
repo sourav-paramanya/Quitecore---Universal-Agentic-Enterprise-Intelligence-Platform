@@ -347,14 +347,14 @@
   notes: "outliers by the IQR rule (1.5 x IQR fences) over daily production May-Jul 2026 (as_of 2026-08-12); golden = the outlier days' quantities."
 
 - id: iv-014
-  question: "Compare each distribution company's average daily supply in August and September 2026."
+  question: "Why did gas distribution shift between the distribution companies from August to September 2026?"
   language: en
   category: investigation
   as_of: 2026-10-12
   expected:
     route: sql_analytics
     execution_mode: investigation
-    status: supported
+    status: partial
     periods: [{start: 2026-08-01, end: 2026-09-01}, {start: 2026-09-01, end: 2026-10-01}]
     metrics: [gas_distribution_daily]
     tables: [gas_distribution, organization_info]
@@ -367,4 +367,4 @@
       o AS (SELECT org_id, AVG(CASE WHEN d < '2026-09-01' THEN day_total END) AS aug, AVG(CASE WHEN d >= '2026-09-01' THEN day_total END) AS sep
         FROM d GROUP BY org_id)
       SELECT oi.org_short_name, o.aug, o.sep FROM o JOIN organization_info oi ON oi.id = o.org_id ORDER BY o.org_id
-  notes: "rate; compare per company, August vs September."
+  notes: "rate; open why-question answered with compare per company (Aug vs Sep); the data shows where supply moved, not why."

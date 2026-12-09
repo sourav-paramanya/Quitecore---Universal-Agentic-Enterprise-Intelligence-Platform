@@ -240,3 +240,22 @@ def test_validator_accepts_numbers_from_analysis_table(series_ctx):
     a = FinalAnswer(route="sql_analytics", execution_mode="multi", status="supported", language="en",
                     answer_text="Field 9 fell by 20 (400% of the total change of -5).", evidence_refs=["c1"])
     assert validate_answer(a, series_ctx.evidence, series_ctx.results, series_ctx.kb, "why?") == []
+
+
+def test_calculate_value_operand_uses_real_summary_values_only(series_ctx):
+    call(series_ctx, "run_sql", sql="SELECT month, production FROM gas_production", purpose="x")  # 6 values
+    c = call(series_ctx, "analyze", operation="outliers", evidence_id="q1", params={"column": "production"})
+    assert c["summary"]["q1"] == 51.25  # summary keys "q1"/"q3" contain digits
+    def share(part):
+        return call(series_ctx, "calculate", operation="share", operands=[
+            {"name": "part", "evidence_id": "c1", "value": part}, {"name": "total", "evidence_id": "c1", "value": 87.5}])
+    assert "error" in share(3)  # "3" only appears in the key name "q3"
+    assert share(51.25)["result"] == pytest.approx(58.571, abs=1e-3)
+
+
+def test_analyze_refuses_truncated_tables(series_ctx):
+    from app.sql.executor import QueryResult
+
+    series_ctx.results["q7"] = QueryResult(columns=["v"], rows=[(1.0,), (2.0,)], row_count=2, truncated=True)
+    r = call(series_ctx, "analyze", operation="summary", evidence_id="q7", params={"column": "v"})
+    assert "error" in r and "cut" in r["error"]

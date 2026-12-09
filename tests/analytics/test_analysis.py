@@ -130,3 +130,43 @@ def test_error_vs_null_rule_is_consistent(call, kind):
             call()
     else:
         assert call() is None
+
+
+# ---- final-review fixes ----
+
+def test_trend_sorts_numeric_x_numerically():
+    rows = [(m, float(m * 10)) for m in range(1, 13)]
+    s = trend(M, list(reversed(rows)), "m", "v").summary
+    assert (s["first"], s["last"], s["direction"]) == (10, 120, "rising")
+
+
+def test_trend_sorts_unpadded_month_labels_naturally():
+    rows = [("2026-10", 25.0), ("2026-8", 10.0), ("2026-11", 30.0), ("2026-9", 20.0)]
+    s = trend(M, rows, "m", "v").summary
+    assert (s["first"], s["last"], s["direction"]) == (10, 30, "rising")
+
+
+def test_trend_sorts_dates_and_rejects_mixed_types():
+    from datetime import date
+
+    s = trend(M, [(date(2026, 10, 1), 3.0), (date(2026, 8, 1), 1.0), (date(2026, 9, 1), 2.0)], "m", "v").summary
+    assert (s["first"], s["last"]) == (1, 3)
+    with pytest.raises(AnalysisError, match="mixed types"):
+        trend(M, [(1, 1.0), ("2", 2.0), (3, 3.0)], "m", "v")
+
+
+def test_trend_rejects_repeated_x():
+    rows = [("a", "2026-01", 1.0), ("b", "2026-01", 100.0), ("a", "2026-02", 2.0), ("b", "2026-02", 50.0),
+            ("a", "2026-03", 3.0), ("b", "2026-03", 3.0)]
+    with pytest.raises(AnalysisError, match="repeat"):
+        trend(["g", "m", "v"], rows, "m", "v")
+    assert trend(["g", "m", "v"], rows, "m", "v", where={"g": "a"}).summary["direction"] == "rising"
+
+
+def test_compare_rejects_duplicate_keys_and_matches_numeric_keys():
+    with pytest.raises(AnalysisError, match="duplicate key"):
+        compare(["k", "v"], [("a", 1.0), ("a", 2.0)], ["k", "v"], [("a", 10.0)], "k", "v")
+    from decimal import Decimal
+
+    r = compare(["k", "v"], [(1, 5.0)], ["k", "v"], [(Decimal("1.0"), 6.0)], "k", "v")
+    assert len(r.rows) == 1 and r.rows[0][3] == 1.0
