@@ -756,5 +756,117 @@
     ],
     "row_count": 6,
     "materialized_at": "2026-12-09T01:30:06.570256"
+  },
+  "ud-001": {
+    "sql_sha256": "587eb26a3172e716a1e1f462ce99a1f556281e14f139edb70a7c7f755e5660fe",
+    "values": [
+      12825.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:47.123951"
+  },
+  "ud-002": {
+    "sql_sha256": "7ae8e005d499c5f5fb1bca0a66a8be060bbba965b6b0195f3c044fcefb478948",
+    "values": [
+      2859.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:47.333923"
+  },
+  "ud-003": {
+    "sql_sha256": "770d0ee92ae00a08f81d3e4e6b2c3e71a49af822b5fa8b28b21db154536d1cc3",
+    "values": [
+      3729570.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:47.576148"
+  },
+  "ud-004": {
+    "sql_sha256": "4c1b8df426e2e78b3823b835ae89588d98dd1b36d6949937f49f2f64b4db4658",
+    "values": [
+      2416.0891815533973
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:48.207212"
+  },
+  "ud-005": {
+    "sql_sha256": "5b77dcfc0325536c83e825307eb5486053170aee1691ddf829d4ec201ebb888b",
+    "values": [
+      27895.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:48.407379"
+  },
+  "ud-006": {
+    "sql_sha256": "2f698561f3777d74252717050d471128332e99e852281faf3d125d5b2a758ec7",
+    "values": [
+      815125.6099999995
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:48.446022"
+  },
+  "ud-007": {
+    "sql_sha256": "603fe13053ceca8ec34a0e15d458915217a6924daff4fd89aa76e410f854e915",
+    "values": [
+      477796.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:48.698570"
+  },
+  "ud-008": {
+    "sql_sha256": "2d12bb6c8e4f6a42fb6677106484016fb77b6830c13b373a0070f17870f26382",
+    "values": [
+      975.6612727272717
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:49.299662"
+  },
+  "ud-011": {
+    "sql_sha256": "a3ff3b80c427fd8f5f9108bfc53f3ae6f5f204056d04488f646dd3edf1cd0abe",
+    "values": [
+      9247.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:50.093567"
+  },
+  "ud-012": {
+    "sql_sha256": "665d48b1296223a0acaed3ca44aec850c8e23839925167227ab3c818af62f3e1",
+    "values": [
+      2570.9029
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:50.471158"
+  },
+  "ud-013": {
+    "sql_sha256": "6b18e1cce2fd578f1618568551636eec0bd27ea5e27ef8e1d986b763a7b11a6c",
+    "values": [
+      863.8599999999999
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:50.495355"
+  },
+  "ud-014": {
+    "sql_sha256": "665d48b1296223a0acaed3ca44aec850c8e23839925167227ab3c818af62f3e1",
+    "values": [
+      2570.9029
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:50.899607"
+  },
+  "ud-015": {
+    "sql_sha256": "619aad249a5c3aa75a1efc01354f4972f3c3c8f826221582ff7bd1325b887e27",
+    "values": [
+      4342.0
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:51.151249"
+  },
+  "ud-016": {
+    "sql_sha256": "6ac9c60160d9e726fb9f2e88bd283c8e22f4833cfc548ee60664ac342730874e",
+    "values": [
+      936.9078
+    ],
+    "row_count": 1,
+    "materialized_at": "2026-12-09T08:01:51.542323"
   }
 }

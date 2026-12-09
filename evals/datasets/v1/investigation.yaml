@@ -7,6 +7,9 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: coal_mine, id: 20}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [coal_production]
     route: sql_analytics
     execution_mode: investigation
     status: partial
@@ -33,6 +36,8 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    periods: [{start: 2026-08-01, end: 2026-09-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: investigation
     status: partial
@@ -54,6 +59,9 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 13}]
+    periods: [{start: 2026-08-01, end: 2026-09-01}, {start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_distribution_daily]
     route: sql_analytics
     execution_mode: investigation
     status: supported
@@ -78,6 +86,9 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_cat, id: LNG}]
+    periods: [{start: 2026-08-01, end: 2026-09-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: investigation
     status: partial
@@ -105,6 +116,9 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 23}, {type: oil_product, id: 19}]
+    periods: [{start: 2025-07-01, end: 2026-07-01}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: investigation
     status: partial
@@ -128,6 +142,8 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    periods: [{start: 2026-07-01, end: 2026-08-01}, {start: 2026-08-01, end: 2026-09-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: investigation
     status: supported
@@ -156,6 +172,9 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: oil_product, id: 17}]
+    periods: [{start: 2026-04-01, end: 2026-10-01}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: investigation
     status: partial
@@ -177,6 +196,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: sector, id: 2}]
+    periods: [{start: 2026-07-01, end: 2026-10-01}]
+    metrics: [gas_distribution_daily]
     route: sql_analytics
     execution_mode: investigation
     status: partial
@@ -202,6 +224,8 @@
   category: investigation
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 12}]
+    metrics: [gas_transmission_inflow, gas_transmission_outflow]
     route: sql_analytics
     execution_mode: investigation
     status: supported
@@ -226,6 +250,8 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 25}]
+    metrics: [oil_closing_stock]
     route: sql_analytics
     execution_mode: investigation
     status: partial

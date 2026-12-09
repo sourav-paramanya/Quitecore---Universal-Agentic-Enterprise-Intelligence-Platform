@@ -13,12 +13,12 @@ from evals.schema import Dataset, EvalCase
 
 CATEGORY_TARGETS: dict[str, int] = {
     "company_knowledge": 27,
-    "direct_sql": 33,
+    "direct_sql": 47,
     "comparison": 26,
     "investigation": 10,
     "hybrid": 10,
     "unanswerable": 12,
-    "ambiguous": 8,
+    "ambiguous": 10,
     "out_of_scope": 5,
 }
 LANGUAGE_TARGETS: dict[str, int] = {"bn": 25, "en": 30, "banglish": 30}

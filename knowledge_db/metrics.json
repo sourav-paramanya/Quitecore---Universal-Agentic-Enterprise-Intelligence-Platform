@@ -14,7 +14,9 @@
         "বিক্রি",
         "বিক্রয়",
         "bikri",
-        "tel bikri"
+        "tel bikri",
+        "sell",
+        "sells"
       ],
       "table": "oil_sale",
       "column": "sale",
@@ -92,7 +94,9 @@
         "উৎপাদন",
         "utpadon",
         "national gas",
-        "gas utpadon"
+        "gas utpadon",
+        "supplies",
+        "supplied"
       ],
       "table": "gas_production",
       "column": "production",
@@ -147,7 +151,9 @@
         "বিতরণ",
         "bitoron",
         "খাত",
-        "khat"
+        "khat",
+        "খাতে",
+        "খাতের"
       ],
       "table": "gas_distribution",
       "column": "supply",
@@ -191,7 +197,9 @@
       "aliases": [
         "inflow",
         "gas inflow",
-        "network inflow"
+        "network inflow",
+        "receive",
+        "received"
       ],
       "table": "gas_transmission",
       "column": "inflow",
@@ -235,7 +243,9 @@
         "transmitted",
         "gas transmission",
         "সঞ্চালন",
-        "sonchalon"
+        "sonchalon",
+        "ট্রান্সমিশন",
+        "transmission volume"
       ],
       "table": "gas_transmission",
       "column": "transmission",

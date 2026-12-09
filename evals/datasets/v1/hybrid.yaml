@@ -6,6 +6,9 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 30}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -35,6 +38,8 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 31}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -64,6 +69,9 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 32}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -91,6 +99,9 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 13}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_distribution_daily]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -118,6 +129,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: coal_mine, id: 20}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [coal_production]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -143,6 +157,9 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_cat, id: LNG}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -177,6 +194,8 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_field, id: 21}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -205,6 +224,9 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 2}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [oil_sales]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -242,6 +264,8 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 10}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
     route: hybrid
     execution_mode: multi
     status: supported
@@ -272,6 +296,9 @@
   category: hybrid
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 11}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: hybrid
     execution_mode: multi
     status: supported

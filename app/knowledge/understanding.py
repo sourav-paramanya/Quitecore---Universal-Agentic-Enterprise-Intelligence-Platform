@@ -35,9 +35,7 @@ def understand(text: str, kb: KnowledgeBase, as_of: date, history: list[str] = [
             if (c.type, c.id) not in seen:
                 seen.add((c.type, c.id))
                 from_history.append(c)
-    # a single word that is exactly an entity name is not also a metric word
-    entity_words = {c.matched for c in entities if c.score >= 100 and " " not in c.matched}
-    metrics = [m for m in find_metrics(text, kb) if m.matched not in entity_words]
+    metrics = find_metrics(text, kb)
     return Understanding(
         entities=entities,
         groups=resolve_product_groups(entities, kb),

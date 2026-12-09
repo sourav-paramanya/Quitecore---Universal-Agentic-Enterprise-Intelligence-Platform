@@ -9,6 +9,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 33}]
     route: rag
     status: supported
     entities: [{type: organization, id: 33}]
@@ -21,6 +22,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 33}]
     route: rag
     status: supported
     entities: [{type: organization, id: 33}]
@@ -33,6 +35,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 33}]
     route: rag
     status: supported
     entities: [{type: organization, id: 33}]
@@ -45,6 +48,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 2}]
     route: rag
     status: supported
     entities: [{type: organization, id: 2}]
@@ -58,6 +62,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 1}]
     route: rag
     status: supported
     entities: [{type: organization, id: 1}]
@@ -70,6 +75,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 8}]
     route: rag
     status: supported
     entities: [{type: organization, id: 8}]
@@ -81,6 +87,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 8}]
     route: rag
     status: supported
     entities: [{type: organization, id: 8}]
@@ -106,6 +113,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: coal_mine, id: 20}]
     route: rag
     status: supported
     entities: [{type: organization, id: 20}]
@@ -119,6 +127,7 @@
   has_typo: true
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 13}]
     route: rag
     status: supported
     entities: [{type: organization, id: 13}]
@@ -130,6 +139,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 22}]
     route: rag
     status: supported
     entities: [{type: organization, id: 22}]
@@ -142,6 +152,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 30}]
     route: rag
     status: supported
     entities: [{type: organization, id: 30}]
@@ -155,6 +166,7 @@
   has_typo: true
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 31}]
     route: rag
     status: supported
     entities: [{type: organization, id: 31}]
@@ -167,6 +179,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 32}]
     route: rag
     status: supported
     entities: [{type: organization, id: 32}]
@@ -179,6 +192,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 12}]
     route: rag
     status: supported
     entities: [{type: organization, id: 12}]
@@ -203,6 +217,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 10}]
     route: rag
     status: supported
     entities: [{type: organization, id: 10}]
@@ -216,6 +231,7 @@
   has_typo: true
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 23}]
     route: rag
     status: supported
     entities: [{type: organization, id: 23}]
@@ -227,6 +243,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 5}]
     route: rag
     status: supported
     entities: [{type: organization, id: 5}]
@@ -255,6 +272,7 @@
   category: unanswerable
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 33}]
     route: rag
     status: not_found
     entities: [{type: organization, id: 33}]
@@ -265,6 +283,7 @@
   category: unanswerable
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 33}]
     route: rag
     status: not_found
     entities: [{type: organization, id: 33}]
@@ -275,6 +294,7 @@
   category: unanswerable
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 1}]
     route: rag
     status: not_found
     entities: [{type: organization, id: 1}]
@@ -285,6 +305,7 @@
   category: unanswerable
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 8}]
     route: rag
     status: not_found
     entities: [{type: organization, id: 8}]
@@ -295,6 +316,7 @@
   category: unanswerable
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 13}]
     route: rag
     status: not_found
     entities: [{type: organization, id: 13}]
@@ -305,6 +327,8 @@
   category: unanswerable
   as_of: 2026-12-01
   expected:
+    mentions: [{type: organization, id: 1}]
+    periods: [{start: 2025-07-01, end: 2026-07-01}]
     route: rag
     status: not_found
     entities: [{type: organization, id: 1}]

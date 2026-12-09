@@ -8,6 +8,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 23}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -26,6 +29,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 25}, {type: oil_product, id: 19}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -46,6 +52,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 24}, {type: oil_product, id: 17}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -66,6 +75,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 24}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -84,6 +96,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: oil_product, id: 20}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -102,6 +117,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 23}, {type: oil_product, id: 19}]
+    periods: [{start: 2025-07-01, end: 2026-07-01}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -122,6 +140,8 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -139,6 +159,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_cat, id: LNG}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -157,6 +180,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 30}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -178,6 +204,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_field, id: 21}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -200,6 +229,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_field, id: 21}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -218,6 +250,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 10}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [condensate_production]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -237,6 +272,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: gas_cat, id: IOC}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -258,6 +296,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: sector, id: 1}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_distribution_daily]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -277,6 +318,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 13}, {type: sector, id: 1}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_distribution_daily]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -300,6 +344,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: sector, id: 2}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_distribution_daily]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -321,6 +368,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 12}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_transmission_inflow]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -339,6 +389,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 12}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [gas_transmission]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -360,6 +413,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: coal_mine, id: 20}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [coal_production]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -378,6 +434,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 20}]
+    periods: [{start: 2025-07-01, end: 2026-07-01}]
+    metrics: [coal_production]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -396,6 +455,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: coal_mine, id: 20}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [coal_production]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -414,6 +476,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 23}, {type: oil_product, id: 19}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [oil_closing_stock]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -438,6 +503,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 25}, {type: oil_product, id: 17}]
+    periods: [{start: 2026-10-12, end: 2026-10-13}]
+    metrics: [oil_closing_stock]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -461,6 +529,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 24}, {type: oil_product, id: 20}]
+    periods: [{start: 2026-09-30, end: 2026-10-01}]
+    metrics: [oil_closing_stock]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -484,6 +555,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 23}, {type: organization, id: 24}, {type: organization, id: 25}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [oil_closing_stock]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -509,6 +583,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: oil_product, id: 10}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -527,6 +604,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: oil_product, id: 4}]
+    periods: [{start: 2026-09-01, end: 2026-10-01}]
+    metrics: [oil_sales]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -545,6 +625,8 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -567,6 +649,9 @@
   has_typo: true
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 1}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -585,6 +670,9 @@
   category: direct_sql
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 11}]
+    periods: [{start: 2025-07-01, end: 2026-07-01}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -606,6 +694,8 @@
   category: unanswerable
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 23}]
+    metrics: [oil_sales]
     route: sql_analytics
     status: not_found
     entities:
@@ -621,6 +711,8 @@
   category: unanswerable
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 13}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
     route: sql_analytics
     status: not_found
     entities:
@@ -636,6 +728,8 @@
   category: unanswerable
   as_of: '2026-10-12'
   expected:
+    mentions: [{type: organization, id: 21}]
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
     route: sql_analytics
     status: not_found
     entities:

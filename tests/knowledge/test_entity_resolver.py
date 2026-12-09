@@ -116,3 +116,17 @@ def test_every_alias_entry_is_draft_and_targets_existing_entity(kb):
     for etype, entries in data["entities"].items():
         for entry in entries:
             assert entry["status"] == "draft" and kb.has_entity(etype, entry["id"])
+
+
+def test_full_name_of_generic_words_still_matches(kb):
+    assert ("organization", 12) in ids(entity_hints("গ্যাস ট্রান্সমিশন কোম্পানি লিমিটেড কবে প্রতিষ্ঠিত হয়?", kb))
+
+
+def test_generic_word_alone_still_ignored_in_bangla(kb):
+    assert entity_hints("গ্যাস কত?", kb) == []
+
+
+def test_short_bangla_words_keep_their_last_letter_and_danda_splits(kb):
+    from app.knowledge.entity_resolver import question_words
+
+    assert question_words("সার খাতের সাথে তুলনা করো।", kb) == ["সার", "খাত", "সাথে", "তুলনা", "করো"]

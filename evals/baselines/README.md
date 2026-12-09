@@ -20,3 +20,24 @@ Phase 2 "done" targets (spec §6): overall ≥ 70%, direct_sql ≥ 80%, false 's
 ## Runs
 
 _None yet._
+
+## Understanding (offline)
+
+`python -m evals understand` — deterministic understanding bundle only (no LLM). 147 cases, 2026-12-09.
+
+| Measure | Before data fixes | After | Target (Phase 3 spec §6) |
+|---|---|---|---|
+| Entity recall (vs `expected.mentions`) | 100.0% | 100.0% | ≥ 90% |
+| Entity recall, typo cases | 100.0% | 100.0% | ≥ 80% |
+| Entity precision | 45.6% (bn 22.1%) | 66.5% (bn 65.5%) | — |
+| Periods correct | 93/96 (96.9%) | 96/96 (100%) | 100% |
+| Metrics found | 79/88 (89.8%) | 87/88 (98.9%) | ≥ 90% |
+
+Data fixes (all draft vocabulary, no per-question code): time phrases "gato mashe", "ager {n} mash", "ei orthobochore";
+metric aliases "sell", "supplies"/"supplied", "খাতে", "receive", "ট্রান্সমিশন"; Bangla generic words (গ্যাস, তেল, কোম্পানি …);
+draft alias "জিটিসিএল". Code fixes: a full multi-word name made of common words still matches; Bangla case endings are
+stripped only when 3+ letters remain; the danda "।" separates words; the "entity word is not a metric word" filter was removed
+(it hid condensate).
+
+Known miss: cp-016 ("Titas Gas's average daily supply") is distribution, but the bare word "supply" maps to `gas_supply`;
+telling them apart needs context, which is left to the LLM.

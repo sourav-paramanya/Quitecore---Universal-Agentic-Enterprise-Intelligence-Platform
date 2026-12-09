@@ -42,7 +42,10 @@
       "গত মাসে",
       "গত মাসের",
       "আগের মাস",
-      "আগের মাসে"
+      "আগের মাসে",
+      "gato mashe",
+      "goto mashe",
+      "gato maser"
     ],
     "last_n_months": [
       "last {n} months",
@@ -57,7 +60,10 @@
       "গত {n} মাস",
       "গত {n} মাসে",
       "গত {n} মাসের",
-      "বিগত {n} মাস"
+      "বিগত {n} মাস",
+      "ager {n} mash",
+      "ager {n} mashe",
+      "ager {n} maser"
     ],
     "this_year": [
       "this year",
@@ -84,7 +90,9 @@
       "চলতি অর্থবছর",
       "চলতি অর্থবছরে",
       "এই অর্থবছর",
-      "এই অর্থবছরে"
+      "এই অর্থবছরে",
+      "ei orthobochore",
+      "choloti orthobochore"
     ],
     "last_fiscal_year": [
       "last fiscal year",
@@ -95,7 +103,9 @@
       "গত অর্থবছর",
       "গত অর্থবছরে",
       "গত অর্থবছরের",
-      "আগের অর্থবছর"
+      "আগের অর্থবছর",
+      "ager orthobochore",
+      "gato orthobochore"
     ],
     "now": [
       "now",

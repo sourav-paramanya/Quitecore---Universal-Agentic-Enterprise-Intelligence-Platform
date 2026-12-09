@@ -15,7 +15,7 @@ from app.knowledge.structured_kb import KnowledgeBase
 
 HINT_SCORE = 90.0
 PARTIAL_NAME_WEIGHT = 0.92  # one distinctive word of a multi-word name, e.g. "meghna" → "Meghna Petroleum"
-_SPLIT = re.compile(r"[\s,.;:!?()\[\]{}'\"’‘“”/\|-]+")
+_SPLIT = re.compile(r"[\s,.;:!?()\[\]{}'\"’‘“”/\|।-]+")
 
 
 class EntityCandidate(BaseModel):
@@ -62,7 +62,7 @@ def _name_index(kb_id: int, kb: KnowledgeBase) -> list[tuple[str, int | str, str
 
 def _strip_bn_suffix(word: str, suffixes: list[str]) -> str:
     for s in sorted(suffixes, key=len, reverse=True):
-        if word.endswith(s) and len(word) - len(s) >= 2 and not word.isascii():
+        if word.endswith(s) and len(word) - len(s) >= 3 and not word.isascii():
             return word[: -len(s)]
     return word
 
@@ -94,9 +94,10 @@ def resolve_entities(text: str, kb: KnowledgeBase, *, limit: int = 10, min_score
         for size in {1, max(1, n - 1), n, n + 1}:
             for i in range(len(words) - size + 1):
                 ngram = tuple(words[i : i + size])
-                if all(w in generic or len(w) < 3 for w in ngram):
-                    continue
                 s = _score(ngram, name, generic)
+                # common words alone never name an entity, unless they are exactly a full multi-word name
+                if all(w in generic or len(w) < 3 for w in ngram) and not (len(ngram) > 1 and ngram == name):
+                    continue
                 key = (etype, eid)
                 s = round(s, 1)
                 if s < min_score:

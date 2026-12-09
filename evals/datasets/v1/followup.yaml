@@ -7,6 +7,7 @@
   as_of: 2026-10-12
   history: ["Padma oil er gotokal er total tel bikri koto?"]
   expected:
+    mentions: [{type: organization, id: 24}, {type: organization, id: 23}]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -23,6 +24,7 @@
   as_of: 2026-10-12
   history: ["What was Chevron's average daily gas production in September 2026?"]
   expected:
+    mentions: [{type: organization, id: 29}, {type: organization, id: 30}]
     route: sql_analytics
     execution_mode: single
     status: supported
@@ -42,6 +44,7 @@
   as_of: 2026-10-12
   history: ["গত মাসে বিদ্যুৎ খাতে গড় দৈনিক গ্যাস সরবরাহ কত ছিল?"]
   expected:
+    mentions: [{type: sector, id: 2}, {type: sector, id: 1}]
     route: sql_analytics
     execution_mode: multi
     status: supported
@@ -63,6 +66,7 @@
   as_of: 2026-12-01
   history: ["What does BPC do?"]
   expected:
+    mentions: [{type: organization, id: 2}]
     route: rag
     status: supported
     entities: [{type: organization, id: 2}]

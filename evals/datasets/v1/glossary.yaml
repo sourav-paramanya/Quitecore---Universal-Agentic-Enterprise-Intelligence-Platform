@@ -29,6 +29,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: gas_cat, id: LNG}]
     route: rag
     status: supported
     citations: [{source: knowledge_db, filename: glossary.json}]
@@ -49,6 +50,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: gas_cat, id: NOC}]
     route: rag
     status: supported
     citations: [{source: knowledge_db, filename: glossary.json}]
@@ -59,6 +61,7 @@
   category: company_knowledge
   as_of: 2026-12-01
   expected:
+    mentions: [{type: gas_cat, id: IOC}]
     route: rag
     status: supported
     citations: [{source: knowledge_db, filename: glossary.json}]
@@ -70,6 +73,8 @@
   category: direct_sql
   as_of: 2026-10-12
   expected:
+    periods: [{start: 2026-10-11, end: 2026-10-12}]
+    metrics: [gas_supply]
     route: sql_analytics
     execution_mode: single
     status: supported
