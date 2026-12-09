@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.models import Budget, Evidence, FinalAnswer
 from app.agent.numbers import extract_numbers
+from app.analytics import analysis
 from app.analytics.calculations import CALCULATIONS
 from app.core.config import Settings
 from app.knowledge.entity_resolver import ambiguity_groups, resolve_entities, resolve_product_groups
@@ -116,6 +117,16 @@ class SearchArgs(BaseModel):
 
 class GlossaryArgs(BaseModel):
     term: str
+
+
+class AnalyzeArgs(BaseModel):
+    operation: str = Field(description="trend | contribution | outliers | compare | summary")
+    evidence_id: str = Field(description="table to analyse: a SQL result (qN) or an earlier analysis table (cN)")
+    params: dict[str, Any] = Field(
+        default_factory=dict,
+        description="trend: x, y; contribution: group, period, value, before, after (period values); "
+        "outliers: column, method (iqr|zscore), threshold; compare: right_evidence_id, key, value, right_value; "
+        "summary: column. All except compare accept where: {column: value} to pick one series.")
 
 
 class TextArgs(BaseModel):
@@ -259,6 +270,39 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                                      citation={"source": "knowledge_db", "filename": "glossary.json"})
         return _dump({"evidence_id": gid, **entry.model_dump()})
 
+    def tool_analyze(operation: str, evidence_id: str, params: dict[str, Any] | None = None) -> str:
+        params = dict(params or {})
+        ctx.emit("tool", {"name": "analyze", "summary": operation})
+        try:
+            table = ctx.results.get(evidence_id)
+            if table is None:
+                raise analysis.AnalysisError(f"no table {evidence_id}")
+            inputs = [evidence_id]
+            if operation == "compare":
+                right_id = params.pop("right_evidence_id", None)
+                right = ctx.results.get(right_id) if right_id else None
+                if right is None:
+                    raise analysis.AnalysisError(f"compare needs right_evidence_id naming a table, got {right_id!r}")
+                inputs.append(right_id)
+                res = analysis.compare(table.columns, table.rows, right.columns, right.rows, **params)
+            else:
+                fn = {"trend": analysis.trend, "contribution": analysis.contribution, "outliers": analysis.outliers,
+                      "summary": analysis.summary_stats}.get(operation)
+                if fn is None:
+                    raise analysis.AnalysisError(f"unknown operation {operation}; use trend, contribution, outliers, compare or summary")
+                res = fn(table.columns, table.rows, **params)
+        except (analysis.AnalysisError, TypeError) as err:
+            return _dump({"error": f"{type(err).__name__}: {err}"})
+        cid = ctx.next_id("c")
+        ctx.results[cid] = QueryResult(columns=res.columns, rows=res.rows, row_count=len(res.rows), truncated=False)
+        formula = f"{operation}({', '.join([*inputs, *(f'{k}={v!r}' for k, v in params.items())])})"
+        ctx.evidence[cid] = Evidence(source_type="calculation", source_id=cid, description=f"analyze: {operation}",
+                                     content={"operation": operation, "inputs": inputs, "params": params,
+                                              "formula": formula, "result": res.summary, "table": True},
+                                     execution_status="success")
+        return _dump({"evidence_id": cid, "columns": res.columns, "rows": [list(r) for r in res.rows[:PREVIEW_ROWS]],
+                      "row_count": len(res.rows), "summary": res.summary})
+
     def tool_metric(text: str) -> str:
         ctx.emit("tool", {"name": "find_metric", "summary": text})
         return _dump({"candidates": [m.model_dump() for m in find_metrics(text, ctx.kb)]})
@@ -283,6 +327,8 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         mk(tool_calc, "calculate", CalcArgs, "Do arithmetic on evidence values. Never compute numbers yourself."),
         mk(tool_search, "search_documents", SearchArgs, "Search company documents; returns passages with file and page."),
         mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
+        mk(tool_analyze, "analyze", AnalyzeArgs, "Deterministic analysis of a whole result table: trend, contribution "
+           "of groups to a change between two periods, outliers, compare two tables, summary statistics."),
         mk(tool_metric, "find_metric", TextArgs, "Which table/column/measure a business metric word refers to (draft catalogue)."),
         mk(tool_period, "resolve_period", TextArgs, "Turn time words (yesterday, ager mash, FY 2025-26 ...) into exact date ranges [start, end)."),
         mk(tool_clarify, "ask_clarification", ClarifyArgs, "Finish by asking the user to clarify an ambiguous question."),

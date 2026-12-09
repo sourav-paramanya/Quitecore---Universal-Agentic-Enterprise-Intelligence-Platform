@@ -172,3 +172,9 @@ def test_zero_backed_only_by_entity_and_empty_sql_is_flagged():
 def test_scale_words():
     assert extract_numbers("প্রায় ১৪ লাখ MT, 1.5 million tons, 2 crore, ৩ হাজার") == [1400000.0, 1500000.0, 20000000.0, 3000.0]
     assert check(answer(answer_text="প্রায় ২০ লাখ MT")) != []
+
+
+def test_magnitude_of_a_negative_change_is_accepted():
+    ev = dict(EVIDENCE, c9=Evidence(source_type="calculation", source_id="c9", description="x", content={"result": -6.4}, execution_status="success"))
+    a = answer(answer_text="Sales fell by 6.4% in September.", evidence_refs=["c9"])
+    assert validate_answer(a, ev, RESULTS, KB, Q) == []

@@ -111,7 +111,10 @@ def _evidence_numbers(eid: str, evidence: dict[str, Evidence], results: dict[str
         res = results.get(eid)
         return [float(res.row_count), *_flatten_numbers([list(r) for r in res.rows])] if res else []
     if ev.source_type == "calculation":
-        return _flatten_numbers(ev.content.get("result") if isinstance(ev.content, dict) else ev.content)
+        numbers = _flatten_numbers(ev.content.get("result") if isinstance(ev.content, dict) else ev.content)
+        if isinstance(ev.content, dict) and ev.content.get("table") and eid in results:
+            numbers += _flatten_numbers([list(r) for r in results[eid].rows])  # analysis tables
+        return numbers
     if ev.source_type in ("document", "knowledge_db"):
         content = ev.content if isinstance(ev.content, str) else json.dumps(ev.content, ensure_ascii=False)
         return extract_numbers(content)
@@ -135,7 +138,8 @@ def _visible_values(answer: FinalAnswer, question: str) -> list[float]:
 
 def unverified_numbers(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult], question: str) -> set[float]:
     pool = [n for eid in answer.evidence_refs for n in _evidence_numbers(eid, evidence, results)]
-    return {v for v in _visible_values(answer, question) if not any(close(v, p) for p in pool)}
+    # a change is often written without its sign ("fell by 20" for -20), so magnitudes match too
+    return {v for v in _visible_values(answer, question) if not any(close(abs(v), abs(p)) for p in pool)}
 
 
 def unverified_in_text(text: str, question: str) -> set[float]:

@@ -52,7 +52,7 @@ def call(ctx, name, **args):
 
 def test_tool_names_and_terminal_set(ctx):
     assert set(tools(ctx)) == {"resolve_entities", "get_schema", "run_sql", "calculate", "search_documents",
-                               "lookup_glossary", "find_metric", "resolve_period", "ask_clarification", "submit_answer"}
+                               "lookup_glossary", "find_metric", "resolve_period", "analyze", "ask_clarification", "submit_answer"}
     assert TERMINAL_TOOLS == {"submit_answer", "ask_clarification"}
 
 
@@ -176,3 +176,66 @@ def test_resolve_entities_tool_reports_groups(ctx):
     r = call(ctx, "resolve_entities", text="diesel and Meghna")
     assert r["groups"][0]["ids"] == [12, 19]
     assert r["ambiguous"][0]["span"] == "meghna"
+
+
+# ---- Phase 4: analyze ----
+
+@pytest.fixture
+def series_ctx(ctx, engine):
+    with engine.begin() as c:
+        c.execute(text("CREATE TABLE gas_production (org_id INTEGER, month TEXT, production REAL)"))
+        c.execute(text("INSERT INTO gas_production VALUES (9,'2026-07',100),(9,'2026-08',80),(10,'2026-07',50),"
+                       "(10,'2026-08',55),(11,'2026-08',10),(9,'2026-09',90)"))
+    return ctx
+
+
+def test_analyze_trend_on_sql_result(series_ctx):
+    call(series_ctx, "run_sql", sql="SELECT month, production FROM gas_production WHERE org_id = 9", purpose="x")
+    r = call(series_ctx, "analyze", operation="trend", evidence_id="q1", params={"x": "month", "y": "production"})
+    assert r["evidence_id"] == "c1" and r["summary"]["first"] == 100 and r["summary"]["last"] == 90
+    assert series_ctx.results["c1"].columns == ["month", "production", "step_change"]
+    assert series_ctx.evidence["c1"].source_type == "calculation" and series_ctx.evidence["c1"].content["table"] is True
+
+
+def test_analyze_contribution_where_filter(series_ctx):
+    call(series_ctx, "run_sql", sql="SELECT org_id, month, production FROM gas_production", purpose="x")
+    r = call(series_ctx, "analyze", operation="contribution", evidence_id="q1",
+             params={"group": "org_id", "period": "month", "value": "production", "before": "2026-07", "after": "2026-08"})
+    assert [row[0] for row in r["rows"]] == ["9", "11", "10", "TOTAL"]
+    r2 = call(series_ctx, "analyze", operation="summary", evidence_id="q1", params={"column": "production", "where": {"org_id": 9}})
+    assert r2["summary"]["count"] == 3
+
+
+def test_analyze_chains_on_calc_table(series_ctx):
+    call(series_ctx, "run_sql", sql="SELECT month, production FROM gas_production WHERE org_id = 9", purpose="x")
+    call(series_ctx, "analyze", operation="trend", evidence_id="q1", params={"x": "month", "y": "production"})
+    r = call(series_ctx, "analyze", operation="summary", evidence_id="c1", params={"column": "production"})
+    assert r["summary"]["sum"] == 270
+
+
+def test_analyze_compare_two_queries(series_ctx):
+    call(series_ctx, "run_sql", sql="SELECT org_id, production FROM gas_production WHERE month = '2026-07'", purpose="jul")
+    call(series_ctx, "run_sql", sql="SELECT org_id, production FROM gas_production WHERE month = '2026-08'", purpose="aug")
+    r = call(series_ctx, "analyze", operation="compare", evidence_id="q1",
+             params={"right_evidence_id": "q2", "key": "org_id", "value": "production"})
+    assert {row[0]: row[3] for row in r["rows"]}["9"] == -20
+
+
+def test_analyze_error_is_tool_error(series_ctx):
+    call(series_ctx, "run_sql", sql="SELECT month, production FROM gas_production WHERE org_id = 10", purpose="x")
+    assert "at least 3 points" in call(series_ctx, "analyze", operation="trend", evidence_id="q1", params={"x": "month", "y": "production"})["error"]
+    assert "error" in call(series_ctx, "analyze", operation="magic", evidence_id="q1", params={})
+    assert "error" in call(series_ctx, "analyze", operation="summary", evidence_id="q9", params={"column": "x"})
+    assert "error" in call(series_ctx, "analyze", operation="trend", evidence_id="q1", params={"bogus": 1})
+
+
+def test_validator_accepts_numbers_from_analysis_table(series_ctx):
+    from app.agent.models import FinalAnswer
+    from app.agent.validator import validate_answer
+
+    call(series_ctx, "run_sql", sql="SELECT org_id, month, production FROM gas_production", purpose="x")
+    call(series_ctx, "analyze", operation="contribution", evidence_id="q1",
+         params={"group": "org_id", "period": "month", "value": "production", "before": "2026-07", "after": "2026-08"})
+    a = FinalAnswer(route="sql_analytics", execution_mode="multi", status="supported", language="en",
+                    answer_text="Field 9 fell by 20 (400% of the total change of -5).", evidence_refs=["c1"])
+    assert validate_answer(a, series_ctx.evidence, series_ctx.results, series_ctx.kb, "why?") == []
