@@ -21,7 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 
 from app.agent.models import Budget, Evidence, FinalAnswer, Table
-from app.agent.prompt import MAX_HISTORY, Turn, build_system_prompt, build_user_turn
+from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
 from app.agent.validator import strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer
 from app.core.config import Settings
@@ -41,12 +41,41 @@ class AskCancelled(Exception):
     """The caller cancelled the question (e.g. the client disconnected); no turn is saved."""
 
 
+class ModelTimeout(Exception):
+    """A model call was still running when the remaining time budget ran out."""
+
+
+_PER_REQUEST_TIMEOUT_PROVIDERS = {"openai", "openai_compatible", "anthropic"}
+
+
+def _call_model(bound: Any, messages: list, timeout: float, pass_timeout: bool) -> AIMessage:
+    """Run one model call; wait at most `timeout` seconds. A call still running is abandoned (its result is ignored;
+    the provider's own request timeout ends the HTTP request where the SDK supports a per-request timeout)."""
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["reply"] = bound.invoke(messages, timeout=timeout) if pass_timeout else bound.invoke(messages)
+        except BaseException as err:  # re-raised in the caller's thread
+            box["error"] = err
+
+    worker = threading.Thread(target=run, daemon=True, name="model-call")
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        raise ModelTimeout()
+    if "error" in box:
+        raise box["error"]
+    return box["reply"]
+
+
 class AssistantReply(BaseModel):
     answer: FinalAnswer
     evidence: dict[str, Evidence]
     usage: dict[str, int]
     latency_ms: int
     llm_calls: int
+    investigation_started: bool = False
 
 
 class _State(TypedDict, total=False):
@@ -59,6 +88,8 @@ class _State(TypedDict, total=False):
     forced: bool
     forced_notice: bool
     stop_reason: str | None
+    halt: str | None
+    guide_added: bool
 
 
 def _answer_language(question: str, kb: KnowledgeBase) -> str:
@@ -71,8 +102,10 @@ def _answer_language(question: str, kb: KnowledgeBase) -> str:
 
 class Assistant:
     def __init__(self, *, model: BaseChatModel, kb: KnowledgeBase, engine: sqlalchemy.Engine,
-                 store: DocumentStore | None, settings: Settings, checkpointer: BaseCheckpointSaver) -> None:
+                 store: DocumentStore | None, settings: Settings, checkpointer: BaseCheckpointSaver,
+                 reasoning_model: BaseChatModel | None = None) -> None:
         self.model, self.kb, self.engine, self.store = model, kb, engine, store
+        self.reasoning_model = reasoning_model or model
         self.settings, self.checkpointer = settings, checkpointer
 
     @classmethod
@@ -90,9 +123,11 @@ class Assistant:
         saver = SqliteSaver(sqlite3.connect(str(settings.app_state_path), check_same_thread=False))
         store = DocumentStore(settings.chroma_persist_dir, settings.vector_collection_name,
                               FastEmbedEmbedder(settings.embedding_model))
-        return cls(model=make_chat_model(settings, "fast"), kb=load_knowledge_base(),
-                   engine=make_readonly_engine(settings.sql_database_uri), store=store,
-                   settings=settings, checkpointer=saver)
+        fast = make_chat_model(settings, "fast")
+        same = not settings.reasoning_llm_model.strip() or settings.reasoning_llm_model == settings.fast_llm_model
+        reasoning = fast if same else make_chat_model(settings, "reasoning")
+        return cls(model=fast, kb=load_knowledge_base(), engine=make_readonly_engine(settings.sql_database_uri),
+                   store=store, settings=settings, checkpointer=saver, reasoning_model=reasoning)
 
     # ---------------------------------------------------------------------------------------------
 
@@ -105,6 +140,7 @@ class Assistant:
         emit = on_event or (lambda kind, data: None)
         ctx = ToolContext(
             kb=self.kb, engine=self.engine, store=self.store, settings=s, as_of=as_of, on_event=emit,
+            started=started, question=message,
             budget=Budget(max_turns=s.agent_max_turns, max_sql=s.agent_max_sql,
                           deadline=started + s.agent_timeout_sec, max_input_tokens=s.agent_max_input_tokens),
         )
@@ -115,12 +151,13 @@ class Assistant:
         graph = self._build_graph(ctx, usage, as_of, language, cancel)
         out = graph.invoke(
             {"question": message, "messages": [], "answer": None, "repair_used": False, "nudged": False,
-             "forced": False, "forced_notice": False, "stop_reason": None},
+             "forced": False, "forced_notice": False, "stop_reason": None, "halt": None, "guide_added": False},
             config={"configurable": {"thread_id": conversation_id}, "recursion_limit": 100},
         )
         answer = FinalAnswer.model_validate(out["answer"])
         reply = AssistantReply(answer=answer, evidence=ctx.evidence, usage=usage,
-                               latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns)
+                               latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns,
+                               investigation_started=ctx.investigating)
         emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms})
         log.info("ask %s", json.dumps({
             "conversation_id": conversation_id, "query": message, "interpreted_query": answer.interpreted_query,
@@ -155,20 +192,39 @@ class Assistant:
             if cancel is not None and cancel.is_set():
                 raise AskCancelled()
 
+        s = self.settings
+        pass_timeout = s.llm_provider in _PER_REQUEST_TIMEOUT_PROVIDERS
+
         def agent(state: _State) -> dict:
             check_cancel()
+            now = time.monotonic()
+            remaining = ctx.budget.deadline - now
+            if remaining <= 0:  # no call starts once the time budget is spent
+                return {"halt": "time limit reached"}
             forced = state.get("forced", False)
             stop = state.get("stop_reason")
             if not forced:
-                stop = ctx.budget.exhausted(time.monotonic())
+                stop = ctx.budget.exhausted(now)
                 forced = stop is not None
+            if forced and remaining < s.agent_forced_min_sec:
+                return {"halt": stop or "time limit reached", "forced": True}
             messages = list(state["messages"])
             notice = state.get("forced_notice", False)
             if forced and not notice:
                 messages.append(HumanMessage(FORCED))  # never send a conversation that ends with the assistant
                 notice = True
-            reply = self.model.bind_tools(submit_only if forced else tools).invoke(messages)
+            model = self.reasoning_model if ctx.investigating else self.model
+            tier_timeout = s.agent_inv_timeout_sec if ctx.investigating else s.agent_timeout_sec
+            timeout = max(0.001, min(tier_timeout, remaining))
             ctx.budget.turns += 1
+            try:
+                reply = _call_model(model.bind_tools(submit_only if forced else tools), messages, timeout, pass_timeout)
+            except AskCancelled:
+                raise
+            except ModelTimeout:
+                return {"halt": "time limit reached during a model call"}
+            except Exception as err:  # provider error or timeout: answer with what was found
+                return {"halt": f"model call failed: {type(err).__name__}"}
             meta = getattr(reply, "usage_metadata", None) or {}
             ctx.budget.input_tokens += int(meta.get("input_tokens", 0))
             usage["input_tokens"] += int(meta.get("input_tokens", 0))
@@ -176,6 +232,8 @@ class Assistant:
             return {"messages": [*messages, reply], "forced": forced, "forced_notice": notice, "stop_reason": stop}
 
         def after_agent(state: _State) -> str:
+            if state.get("halt"):
+                return "fallback"
             last = state["messages"][-1]
             calls = getattr(last, "tool_calls", []) or []
             names = {c["name"] for c in calls}
@@ -200,6 +258,9 @@ class Assistant:
                 except Exception as err:  # bad arguments etc.: report to the model, keep going
                     content = json.dumps({"error": f"{type(err).__name__}: {str(err)[:500]}"})
                 msgs.append(ToolMessage(content=str(content), tool_call_id=call["id"], name=call["name"]))
+            if ctx.investigating and not state.get("guide_added"):
+                msgs.append(HumanMessage(INVESTIGATION_GUIDE))
+                return {"messages": msgs, "guide_added": True}
             return {"messages": msgs}
 
         def nudge(state: _State) -> dict:
@@ -261,7 +322,7 @@ class Assistant:
             return {"answer": ans.model_dump()}
 
         def fallback(state: _State) -> dict:
-            reason = state.get("stop_reason") or "the limits were reached"
+            reason = state.get("halt") or state.get("stop_reason") or "the limits were reached"
             text = (f"নির্ধারিত সীমার মধ্যে উত্তর সম্পূর্ণ করা যায়নি ({reason})। যা পাওয়া গেছে তা নিচে দেখানো হলো।"
                     if language == "bn" else f"I could not finish within the limits ({reason}). What was found is shown below.")
             blocks, refs = [], []
@@ -277,10 +338,15 @@ class Assistant:
 
         def finalize(state: _State) -> dict:
             ans = FinalAnswer.model_validate(state["answer"])
+            # the mode is what actually happened, not the model's claim (multi is only a fallback label)
+            if ctx.investigating:
+                ans = ans.model_copy(update={"execution_mode": "investigation"})
+            elif ans.execution_mode == "investigation":
+                ans = ans.model_copy(update={"execution_mode": "multi"})
             period = next((b.period for b in ans.blocks if getattr(b, "period", None)), None)
             turn = Turn(user=state["question"], answer_text=ans.answer_text, entities=ans.entities, period=period)
             turns = [*state.get("turns", []), turn.model_dump()][-MAX_HISTORY:]
-            return {"turns": turns}
+            return {"turns": turns, "answer": ans.model_dump()}
 
         g = StateGraph(_State)
         for name, fn in [("prepare", prepare), ("agent", agent), ("tools", run_tools), ("nudge", nudge),

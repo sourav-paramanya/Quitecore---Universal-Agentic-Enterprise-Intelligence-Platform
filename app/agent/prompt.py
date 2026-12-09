@@ -70,6 +70,14 @@ Database tables (use get_schema for details):
 """
 
 
+INVESTIGATION_GUIDE = (
+    "You are now in investigation mode. Work like an analyst: follow your plan, query only what each step needs, "
+    "use analyze or calculate for every figure, decide after each result what is still unexplained, and stop when the "
+    "evidence answers the question or further steps cannot add evidence. Say plainly what the data cannot explain. "
+    "Finish with submit_answer."
+)
+
+
 def build_system_prompt(kb: KnowledgeBase, as_of: date) -> str:
     measures = "\n".join(f"  - {name}: {text}" for name, text in kb.schema.get("measures", {}).items())
     figures = ", ".join(t.get("name_en", t["id"]) for t in kb.glossary.get("terms", []) if t.get("figure")) or "none"

@@ -150,3 +150,126 @@ def test_interpreted_query_logged(make_assistant, caplog):
         r = a.ask("c1", "Sales?", as_of=AS_OF)
     assert r.answer.interpreted_query == "Total oil sales of Padma Oil (org 23)"
     assert "Total oil sales of Padma Oil" in caplog.text
+
+
+# ---- Phase 4: investigation mode and time limits -----------------------------------------------
+
+import time  # noqa: E402
+
+PLAN = ["monthly totals", "find which month dropped", "check company contributions"]
+
+
+def start(i, plan=PLAN):
+    return tc("start_investigation", {"reason": "why question", "plan": plan}, i)
+
+
+def test_simple_question_never_uses_reasoning_model(make_assistant):
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))], reasoning=[])
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert r.answer.status == "supported" and a.reasoning_model.calls == [] and r.investigation_started is False
+
+
+def test_start_investigation_switches_model_and_budget(make_assistant):
+    loops = [ai(tc("run_sql", {"sql": SQL_23, "purpose": f"step {i}"}, 10 + i)) for i in range(9)]
+    a, fast = make_assistant([ai(start(1))], reasoning=[*loops, ai(submit(99, "Padma sold 100 MT.", execution_mode="multi"))])
+    r = a.ask("c1", "Why did sales change?", as_of=AS_OF)
+    assert len(fast.calls) == 1 and len(a.reasoning_model.calls) == 10  # 11 turns > normal limit 8
+    assert r.answer.status == "supported" and r.answer.execution_mode == "investigation" and r.investigation_started
+
+
+def test_investigation_guide_added_after_switch(make_assistant):
+    from app.agent.prompt import INVESTIGATION_GUIDE
+
+    a, _ = make_assistant([ai(start(1))], reasoning=[ai(submit(2, "Nothing found.", status="not_found", refs=(), entities=[]))])
+    a.ask("c1", "Why?", as_of=AS_OF)
+    assert a.reasoning_model.calls[0][-1].content == INVESTIGATION_GUIDE
+
+
+def test_investigation_plan_progress_event(make_assistant):
+    events = []
+    a, _ = make_assistant([ai(start(1))], reasoning=[ai(submit(2, "Nothing found.", status="not_found", refs=(), entities=[]))])
+    a.ask("c1", "Why?", as_of=AS_OF, on_event=lambda k, d: events.append((k, d)))
+    assert any(k == "progress" and d.get("plan") == PLAN for k, d in events)
+
+
+def test_start_investigation_once_and_plan_numbers(make_assistant):
+    a, fast = make_assistant(
+        [ai(start(1, plan=["check the drop of 777 MT"])), ai(start(2))],
+        reasoning=[ai(start(3)), ai(submit(4, "Nothing found.", status="not_found", refs=(), entities=[]))])
+    r = a.ask("c1", "Why did sales fall?", as_of=AS_OF)
+    assert "777" in fast.calls[1][-1].content and "error" in fast.calls[1][-1].content  # refused, mode unchanged
+    assert "already investigating" in a.reasoning_model.calls[1][-1].content
+    assert r.investigation_started
+
+
+def test_claimed_investigation_without_tool_becomes_multi(make_assistant):
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)),
+                           ai(submit(2, "Padma sold 100 MT.", execution_mode="investigation"))])
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert r.answer.execution_mode == "multi" and r.investigation_started is False
+
+
+def test_model_error_becomes_partial_answer(make_assistant):
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), TimeoutError("provider timeout")])
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert r.answer.status == "partial" and "model call failed: TimeoutError" in " ".join(r.answer.limitations)
+    assert any(b.type == "table" for b in r.answer.blocks)
+
+
+def test_running_call_cut_off_at_deadline(make_assistant):
+    a, model = make_assistant([ai(submit(1, "late"))], agent_timeout_sec=1)
+    model.delays = {0: 2.0}
+    started = time.monotonic()
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert time.monotonic() - started < 1.5
+    assert r.answer.status == "partial" and "time limit" in " ".join(r.answer.limitations)
+
+
+def test_no_call_starts_with_zero_budget(make_assistant):
+    a, model = make_assistant([ai(submit(1, "x"))], agent_timeout_sec=0)
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert model.calls == [] and r.answer.status == "partial"
+
+
+def _fake_clock(monkeypatch):
+    clock = [1000.0]
+    import app.agent.graph as g
+    import app.agent.tools as t
+    monkeypatch.setattr(g.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(t.time, "monotonic", lambda: clock[0])
+    return clock
+
+
+def test_no_model_call_after_deadline(make_assistant, monkeypatch):
+    clock = _fake_clock(monkeypatch)
+    a, model = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "never"))], agent_timeout_sec=60)
+    model.on_call = lambda i: clock.__setitem__(0, clock[0] + 61)  # the first call ends past the deadline
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert len(model.calls) == 1 and r.answer.status == "partial"
+    assert not any(e.execution_status == "success" for e in r.evidence.values() if e.source_type == "sql")
+
+
+def test_forced_call_skipped_when_too_little_time(make_assistant, monkeypatch):
+    clock = _fake_clock(monkeypatch)
+    a, model = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "x"))],
+                              agent_max_turns=1, agent_timeout_sec=60)
+    model.on_call = lambda i: clock.__setitem__(0, clock[0] + 55)  # 5 s left < agent_forced_min_sec 10
+    r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert len(model.calls) == 1 and r.answer.status == "partial"
+
+
+def test_investigation_budget_exhaustion_ends(make_assistant):
+    loops = [ai(tc("run_sql", {"sql": SQL_23, "purpose": f"s{i}"}, 10 + i)) for i in range(20)]
+    a, _ = make_assistant([ai(start(1))], reasoning=loops, agent_inv_max_turns=3)
+    r = a.ask("c1", "Why?", as_of=AS_OF)
+    assert r.answer.status == "partial" and r.answer.execution_mode == "investigation"
+    assert len(a.reasoning_model.calls) <= 3
+
+
+def test_per_request_timeout_passed_for_supporting_providers(make_assistant):
+    a, model = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))])
+    a.ask("c1", "x", as_of=AS_OF)
+    assert 0 < model.kwargs_log[0]["timeout"] <= 60
+    b, model_b = make_assistant([ai(submit(1, "Nothing.", status="not_found", refs=(), entities=[]))], llm_provider="google_genai")
+    b.ask("c2", "x", as_of=AS_OF)
+    assert "timeout" not in model_b.kwargs_log[0]

@@ -42,6 +42,10 @@ class ToolContext:
     as_of: date
     budget: Budget
     on_event: Callable[[str, dict], None] | None = None
+    started: float = 0.0
+    question: str = ""
+    investigating: bool = False
+    plan: list[str] = field(default_factory=list)
     evidence: dict[str, Evidence] = field(default_factory=dict)
     results: dict[str, QueryResult] = field(default_factory=dict)
     _counters: dict[str, int] = field(default_factory=dict)
@@ -127,6 +131,11 @@ class AnalyzeArgs(BaseModel):
         description="trend: x, y; contribution: group, period, value, before, after (period values); "
         "outliers: column, method (iqr|zscore), threshold; compare: right_evidence_id, key, value, right_value; "
         "summary: column. All except compare accept where: {column: value} to pick one series.")
+
+
+class InvestigateArgs(BaseModel):
+    reason: str = Field(description="why this question needs an investigation, in a few words")
+    plan: list[str] = Field(description="the analysis steps you intend to take; no figures that are not in the question")
 
 
 class TextArgs(BaseModel):
@@ -303,6 +312,23 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         return _dump({"evidence_id": cid, "columns": res.columns, "rows": [list(r) for r in res.rows[:PREVIEW_ROWS]],
                       "row_count": len(res.rows), "summary": res.summary})
 
+    def tool_investigate(reason: str, plan: list[str]) -> str:
+        if ctx.investigating:
+            return _dump({"error": "already investigating; continue with the plan"})
+        from app.agent.validator import unverified_in_text
+
+        invented = sorted({v for step in plan for v in unverified_in_text(step, ctx.question)})
+        if invented:
+            return _dump({"error": f"plan steps state figures that are not in the question: {invented}; remove them and call again"})
+        s, b = ctx.settings, ctx.budget
+        ctx.investigating, ctx.plan = True, list(plan)
+        b.max_turns, b.max_sql = s.agent_inv_max_turns, s.agent_inv_max_sql
+        b.max_input_tokens = s.agent_inv_max_input_tokens
+        b.deadline = ctx.started + s.agent_inv_timeout_sec
+        ctx.emit("progress", {"message": "Investigating", "reason": reason, "plan": list(plan)})
+        return _dump({"ok": True, "budget": {"max_turns": b.max_turns, "max_sql": b.max_sql,
+                                             "seconds_from_start": s.agent_inv_timeout_sec}})
+
     def tool_metric(text: str) -> str:
         ctx.emit("tool", {"name": "find_metric", "summary": text})
         return _dump({"candidates": [m.model_dump() for m in find_metrics(text, ctx.kb)]})
@@ -329,6 +355,8 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
         mk(tool_analyze, "analyze", AnalyzeArgs, "Deterministic analysis of a whole result table: trend, contribution "
            "of groups to a change between two periods, outliers, compare two tables, summary statistics."),
+        mk(tool_investigate, "start_investigation", InvestigateArgs, "Switch to investigation mode for open-ended why / "
+           "what-drove / trend questions: larger budget and a stronger model. Once per question."),
         mk(tool_metric, "find_metric", TextArgs, "Which table/column/measure a business metric word refers to (draft catalogue)."),
         mk(tool_period, "resolve_period", TextArgs, "Turn time words (yesterday, ager mash, FY 2025-26 ...) into exact date ranges [start, end)."),
         mk(tool_clarify, "ask_clarification", ClarifyArgs, "Finish by asking the user to clarify an ambiguous question."),

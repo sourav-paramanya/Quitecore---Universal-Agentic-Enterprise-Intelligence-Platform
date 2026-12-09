@@ -52,7 +52,8 @@ def call(ctx, name, **args):
 
 def test_tool_names_and_terminal_set(ctx):
     assert set(tools(ctx)) == {"resolve_entities", "get_schema", "run_sql", "calculate", "search_documents",
-                               "lookup_glossary", "find_metric", "resolve_period", "analyze", "ask_clarification", "submit_answer"}
+                               "lookup_glossary", "find_metric", "resolve_period", "analyze", "start_investigation",
+                               "ask_clarification", "submit_answer"}
     assert TERMINAL_TOOLS == {"submit_answer", "ask_clarification"}
 
 

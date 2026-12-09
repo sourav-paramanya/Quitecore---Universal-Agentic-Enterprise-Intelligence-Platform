@@ -49,10 +49,12 @@ SQL_23 = "SELECT SUM(sale) AS total FROM oil_sale WHERE org_id = 23"
 
 @pytest.fixture
 def make_assistant(engine, tmp_path):
-    def _make(responses, db_path=None, **settings_kw):
+    def _make(responses, db_path=None, reasoning=None, **settings_kw):
         settings = Settings(_env_file=None, **settings_kw)
         model = ScriptedChatModel(responses=list(responses))
+        reasoning_model = ScriptedChatModel(responses=list(reasoning)) if reasoning is not None else None
         saver = SqliteSaver(sqlite3.connect(str(db_path or tmp_path / "state.sqlite"), check_same_thread=False))
         store = DocumentStore(tmp_path / "chroma", "docs", HashEmbedder())
-        return Assistant(model=model, kb=KB, engine=engine, store=store, settings=settings, checkpointer=saver), model
+        return Assistant(model=model, kb=KB, engine=engine, store=store, settings=settings, checkpointer=saver,
+                         reasoning_model=reasoning_model), model
     return _make
