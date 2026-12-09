@@ -87,7 +87,7 @@ def test_reply_reports_tokens_and_latency(make_assistant):
 
 def test_ask_logs_summary_without_secrets(make_assistant, caplog):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))],
-                          app_api_key="SECRET123", llm_api_key="SECRET456")
+                          llm_api_key="SECRET456", sql_database_uri="postgresql://u:SECRET123@h/db")
     with caplog.at_level(logging.INFO, logger="quitecore.assistant"):
         a.ask("c1", "Sales?")
     log = _rendered(caplog)

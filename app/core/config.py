@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.0
 
     # API and app state
-    app_api_key: str | None = None
     app_state_path: Path = Path("data/app_state.sqlite")
     app_host: str = "127.0.0.1"
     app_port: int = 8000

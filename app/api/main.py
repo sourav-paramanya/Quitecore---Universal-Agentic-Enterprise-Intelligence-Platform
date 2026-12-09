@@ -1,4 +1,6 @@
-"""HTTP API: POST /chat (Server-Sent Events), POST /chat/sync (JSON), conversation history, usage, health, readiness.
+"""HTTP API: POST /chat (Server-Sent Events), POST /chat/sync (JSON), session history, usage, health, readiness.
+
+No API key: a chat is identified by user_id + session_id only. Run it on an internal network.
 
 Every question is recorded once as an exchange (app-state SQLite): its history for the UI and its token usage. A
 failure to record is logged and never breaks the chat."""
@@ -13,7 +15,8 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query
+from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -46,9 +49,22 @@ SSE_EXAMPLE = ('event: progress\ndata: {"message": "Analysing the question"}\n\n
                'event: final_answer\ndata: {"exchange_id": "...", "answer": {"status": "supported", "answer_text": "..."}}\n\n')
 
 
+ID_PATTERN = r"^[\w.@-]{1,128}$"  # letters, digits, _ . @ - (no "/": the pair below must stay unambiguous)
+
+
+def conversation_key(user_id: str, session_id: str) -> str:
+    """One conversation per (user, session): two users' identical session ids never share memory or history."""
+    return f"{user_id}/{session_id}"
+
+
 class ChatRequest(BaseModel):
-    conversation_id: str = Field(min_length=1, max_length=128)
+    user_id: str = Field(pattern=ID_PATTERN)
+    session_id: str = Field(pattern=ID_PATTERN)
     message: str = Field(min_length=1, max_length=4000)
+
+    @property
+    def key(self) -> str:
+        return conversation_key(self.user_id, self.session_id)
 
 
 def reply_payload(reply: AssistantReply, exchange_id: str) -> dict:
@@ -106,7 +122,7 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
 
     if origins := cfg().cors_origin_list:
         app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
-                           allow_headers=["X-API-Key", "Content-Type"])
+                           allow_headers=["Content-Type"])
 
     def get_assistant() -> Assistant:
         with lock:
@@ -136,24 +152,17 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
     def answered(exchange_id: str, req: ChatRequest, at: datetime, reply: AssistantReply) -> dict:
         payload = reply_payload(reply, exchange_id)
         a = reply.answer
-        record(id=exchange_id, conversation_id=req.conversation_id, created_at=at, question=req.message,
+        record(id=exchange_id, conversation_id=req.key, created_at=at, question=req.message,
                outcome="answered", status=a.status, route=a.route, execution_mode=a.execution_mode, language=a.language,
                reply=payload, usage_by_tier=reply.usage_by_tier, llm_calls=reply.llm_calls, latency_ms=reply.latency_ms)
         return payload
 
     def failed(exchange_id: str, req: ChatRequest, at: datetime, outcome: str, usage=None) -> None:
         if outcome == "error":
-            log.error("ask failed", extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.conversation_id}})
-        record(id=exchange_id, conversation_id=req.conversation_id, created_at=at, question=req.message,
+            log.error("ask failed", extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.key}})
+        record(id=exchange_id, conversation_id=req.key, created_at=at, question=req.message,
                outcome=outcome, usage_by_tier=usage or ZERO,
                latency_ms=int((datetime.now(timezone.utc) - at).total_seconds() * 1000))
-
-    def require_key(x_api_key: str | None = Header(default=None)) -> None:
-        expected = cfg().app_api_key
-        if not expected:
-            raise HTTPException(status_code=503, detail="APP_API_KEY is not configured")
-        if x_api_key != expected:
-            raise HTTPException(status_code=401, detail="invalid or missing X-API-Key")
 
     @app.get("/", include_in_schema=False)
     def demo_page() -> FileResponse:
@@ -204,18 +213,18 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         return JSONResponse({"status": "ok" if healthy else "degraded", "checks": checks},
                             status_code=200 if healthy else 503)
 
-    @app.post("/chat/sync", dependencies=[Depends(require_key)])
+    @app.post("/chat/sync")
     def chat_sync(req: ChatRequest) -> dict:
         exchange_id, at = str(uuid.uuid4()), datetime.now(timezone.utc)
         try:
-            reply = get_assistant().ask(req.conversation_id, req.message, exchange_id=exchange_id)
+            reply = get_assistant().ask(req.key, req.message, exchange_id=exchange_id)
         except Exception:
             log.exception("chat/sync failed")
             failed(exchange_id, req, at, "error")
             raise HTTPException(status_code=500, detail=FAILURE)
         return answered(exchange_id, req, at, reply)
 
-    @app.post("/chat", dependencies=[Depends(require_key)], response_class=EventSourceResponse,
+    @app.post("/chat", response_class=EventSourceResponse,
               summary="Ask a question (streaming, Server-Sent Events)",
               description=CHAT_STREAM_DOC, responses={200: {"description": "A text/event-stream of events",
                                                             "content": {"text/event-stream": {"example": SSE_EXAMPLE}}}})
@@ -234,11 +243,11 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
             # client disconnects, so code after `await` in it may never run. An answer that exists is "answered"
             # even if the client leaves afterwards.
             try:
-                reply = get_assistant().ask(req.conversation_id, req.message, on_event=on_event, cancel=cancel,
+                reply = get_assistant().ask(req.key, req.message, on_event=on_event, cancel=cancel,
                                             exchange_id=exchange_id)
             except AskCancelled as err:
                 log.info("chat cancelled by client disconnect",
-                         extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.conversation_id}})
+                         extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.key}})
                 failed(exchange_id, req, at, "cancelled", err.usage_by_tier or None)
                 raise
             answered(exchange_id, req, at, reply)
@@ -268,16 +277,16 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
 
         return EventSourceResponse(events())
 
-    @app.get("/conversations/{conversation_id}", dependencies=[Depends(require_key)])
-    def conversation(conversation_id: str) -> dict:
-        exchanges = get_store().conversation(conversation_id)
+    @app.get("/sessions/{user_id}/{session_id}")
+    def session_history(user_id: str = PathParam(pattern=ID_PATTERN), session_id: str = PathParam(pattern=ID_PATTERN)) -> dict:
+        exchanges = get_store().conversation(conversation_key(user_id, session_id))
         if not exchanges:
-            raise HTTPException(status_code=404, detail="conversation not found")
-        return {"conversation_id": conversation_id, "exchanges": [
+            raise HTTPException(status_code=404, detail="session not found")
+        return {"user_id": user_id, "session_id": session_id, "exchanges": [
             {"exchange_id": e.id, "created_at": e.created_at.isoformat(), "question": e.question, "outcome": e.outcome,
              "reply": e.reply} for e in exchanges]}
 
-    @app.get("/usage", dependencies=[Depends(require_key)])
+    @app.get("/usage")
     def usage(start: date | None = Query(default=None, alias="from"),
               end: date | None = Query(default=None, alias="to")) -> dict:
         end = end or datetime.now(timezone.utc).date()

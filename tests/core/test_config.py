@@ -40,5 +40,5 @@ def test_env_example_names_only_real_settings():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[2] / ".env.example").read_text(encoding="utf-8")
     names = set(re.findall(r"^#?\s*([A-Z_]+)=", text, re.M))
-    assert {"LLM_MODEL", "LLM_API_KEY", "SQL_DATABASE_URI", "APP_API_KEY"} <= names
+    assert {"LLM_MODEL", "LLM_API_KEY", "SQL_DATABASE_URI"} <= names
     assert names - {f.upper() for f in Settings.model_fields} == set()

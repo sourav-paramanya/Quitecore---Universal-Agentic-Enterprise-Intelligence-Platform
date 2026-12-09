@@ -107,14 +107,15 @@ python -m venv venv
 venv/Scripts/activate            # Windows (Git Bash: source venv/Scripts/activate); Linux/macOS: source venv/bin/activate
 pip install -e ".[dev]"
 
-# 2. Configure: copy the example and fill in LLM_MODEL, LLM_API_KEY, SQL_DATABASE_URI, APP_API_KEY
+# 2. Configure: copy the example and fill in LLM_MODEL, LLM_API_KEY, SQL_DATABASE_URI
 cp .env.example .env
 
 # 3. Index the documents in data/docs (once, and again whenever documents change)
 python -m app.ingest ingest
 
-# 4. Run the API, then open http://127.0.0.1:8000/ for the demo page
-python -m app
+# 4. Run the API, then open http://127.0.0.1:8000/ for the demo page (http://127.0.0.1:8000/docs for the API docs)
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+# or, with APP_HOST / APP_PORT from .env:  python -m app
 ```
 
 Only `provider/model` and its key are needed for the LLM, e.g. `LLM_MODEL=gemini/gemini-3.5-flash-lite` and
@@ -140,15 +141,17 @@ curl -s http://127.0.0.1:8000/ready                  # is the running service re
 ## API for the UI
 
 This repository is the backend. The real UI is built separately against the endpoints below; `GET /` serves a single
-demo page for trying them. Everyone sees the same data; one shared key protects the API.
+demo page for trying them. Everyone sees the same data.
 
-**Auth:** send `X-API-Key: <APP_API_KEY>` on every endpoint except `/`, `/health` and `/ready`.
+**No API key.** A chat is identified only by `user_id` + `session_id` (each 1–128 characters: letters, digits, `_`
+`.` `@` `-`). Anyone who can reach the server can ask questions and read a session's history if they know its ids, and
+can read `/usage`: run it on an internal network only.
 
 | Endpoint | What it does |
 |---|---|
-| `POST /chat` | Ask a question; the answer streams as Server-Sent Events. Body: `{"conversation_id": "...", "message": "..."}` (message ≤ 4000 chars). |
+| `POST /chat` | Ask a question; the answer streams as Server-Sent Events. Body: `{"user_id": "...", "session_id": "...", "message": "..."}` (message ≤ 4000 chars). The same `session_id` of two users never mixes. |
 | `POST /chat/sync` | Same question, one JSON response (the `final_answer` payload below). |
-| `GET /conversations/{conversation_id}` | Every past exchange of a conversation, oldest first: `exchange_id`, `created_at`, `question`, `outcome` (`answered` / `error` / `cancelled`), `reply` (the `/chat/sync` payload; null unless answered). 404 if unknown. The UI keeps its own conversation ids; there is no list of all conversations. |
+| `GET /sessions/{user_id}/{session_id}` | Every past exchange of a session, oldest first: `exchange_id`, `created_at`, `question`, `outcome` (`answered` / `error` / `cancelled`), `reply` (the `/chat/sync` payload; null unless answered). 404 if unknown. |
 | `GET /usage?from=YYYY-MM-DD&to=YYYY-MM-DD` | Questions, outcomes and tokens per UTC day (inclusive; default the last 30 days) and in `total`, with `cost` when token prices are set (otherwise `cost: null` and a `cost_note`). |
 | `GET /health` | Liveness: `{"status": "ok"}`. |
 | `GET /ready` | Readiness: 200 when the assistant is built and the database, document store, LLM settings and app state work; 503 with `"status": "degraded"` and per-check results otherwise. |
@@ -162,9 +165,8 @@ demo page for trying them. Everyone sees the same data; one shared key protects 
 - `error`: `{"message"}`. Internal details are never sent.
 
 **Settings** (environment or `.env`):
-- `APP_API_KEY`: the shared key.
 - `CORS_ORIGINS`: comma-separated browser origins allowed to call the API. Empty means CORS is off.
-- `APP_HOST`, `APP_PORT`: where `python -m app` listens.
+- `APP_HOST`, `APP_PORT`: where `python -m app` listens (with `uvicorn app.main:app` pass `--host`/`--port`).
 - `LOG_LEVEL`: logs are JSON lines on stdout, one `ask` line per question.
 - `FAST_PRICE_IN_PER_1M`, `FAST_PRICE_OUT_PER_1M`, `REASONING_PRICE_IN_PER_1M`, `REASONING_PRICE_OUT_PER_1M`, `PRICE_CURRENCY`: token prices per one million tokens, per model tier.
 - `APP_STATE_PATH`: the SQLite file for conversation memory and the exchange history.
