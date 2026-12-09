@@ -43,3 +43,19 @@ Final-review fixes: month names no longer match inside words (মে in মে�
 
 Formerly known miss (fixed by `related_entities`): cp-016 ("Titas Gas's average daily supply") is distribution, but the bare word "supply" maps to `gas_supply`;
 telling them apart needs context, which is left to the LLM.
+
+## Retrieval (offline, Phase 5)
+
+`python -m app.ingest compare` on the 31 eval questions that cite a document page (hit@5: the cited page among the top 5
+chunks), 2026-12-09, chunk size 1200 / overlap 200, `data/docs` (1 PDF, 11 pages).
+
+| Embedding model | hit@5 |
+|---|---|
+| `intfloat/multilingual-e5-large` | **31/31 (100%)** |
+| `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 24/31 (77.4%) |
+| `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` | not measured: download failed (no space left on device) |
+| `BAAI/bge-small-en-v1.5` (current `.env` value, English-only) | not measured |
+
+Winner: `intfloat/multilingual-e5-large` (already the code default). The owner's `.env` still sets
+`EMBEDDING_MODEL=BAAI/bge-small-en-v1.5`; change it to `EMBEDDING_MODEL=intfloat/multilingual-e5-large`.
+Ingested with the winner: 32 chunks in Chroma (`data/chroma`).
