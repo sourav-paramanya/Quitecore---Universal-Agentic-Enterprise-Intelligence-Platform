@@ -120,6 +120,15 @@ def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> list[str]:
     return [out[i] for i in range(len(calls))]
 
 
+def _without_null_block_fields(answer: Any) -> Any:
+    """The flat block schema (tools.BlockSpec) lets a model send every field; drop the unset (null) ones so the
+    strict per-type block models validate what was actually meant."""
+    if isinstance(answer, dict) and isinstance(answer.get("blocks"), list):
+        blocks = [{k: v for k, v in b.items() if v is not None} if isinstance(b, dict) else b for b in answer["blocks"]]
+        return {**answer, "blocks": blocks}
+    return answer
+
+
 class AskCancelled(Exception):
     """The caller cancelled the question (e.g. the client disconnected); no turn is saved."""
 
@@ -439,14 +448,14 @@ class Assistant:
             last: AIMessage = state["messages"][-1]
             call = next(c for c in last.tool_calls if c["name"] == "submit_answer")
             try:
-                answer = FinalAnswer.model_validate(call["args"].get("answer", call["args"]))
+                answer = FinalAnswer.model_validate(_without_null_block_fields(call["args"].get("answer", call["args"])))
             except ValidationError as err:
                 answer, findings = None, [f"the answer does not match the schema: {str(err)[:800]}"]
             else:
                 findings = validate_answer(answer, ctx.evidence, ctx.results, kb, state["question"])
             if not findings:
                 return {"answer": answer.model_dump()}
-            if not state.get("repair_used") and not state.get("forced"):
+            if not state.get("repair_used"):  # one repair even when the limits forced the answer (time-bounded)
                 text = "Not accepted. Fix these problems and call submit_answer again:\n- " + "\n- ".join(findings)
                 return {"messages": _reply_to_calls(list(state["messages"]), last, text), "repair_used": True}
             if answer is None:
@@ -470,6 +479,9 @@ class Assistant:
         def after_validate(state: _State) -> str:
             if state.get("answer") is not None:
                 return "finalize"
+            last = state["messages"][-1]
+            if isinstance(last, ToolMessage) and str(last.content).startswith("Not accepted"):
+                return "agent"  # a repair was just asked for, even if the limits had already forced the answer
             return "fallback" if state.get("stop_reason") else "agent"
 
         def clarify(state: _State) -> dict:

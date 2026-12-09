@@ -20,7 +20,7 @@ def test_new_settings_defaults():
 
 def test_investigation_settings_defaults():
     s = Settings(_env_file=None)
-    assert (s.agent_inv_max_turns, s.agent_inv_max_sql, s.agent_inv_timeout_sec, s.agent_inv_max_input_tokens, s.agent_forced_min_sec) == (14, 12, 90, 120000, 10)
+    assert (s.agent_inv_max_turns, s.agent_inv_max_sql, s.agent_inv_timeout_sec, s.agent_inv_max_input_tokens, s.agent_forced_min_sec) == (14, 12, 90, 400000, 10)
 
 
 def test_cors_origin_list_splits_and_strips():

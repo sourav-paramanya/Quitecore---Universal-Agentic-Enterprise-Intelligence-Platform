@@ -45,13 +45,13 @@ class Settings(BaseSettings):
     agent_max_turns: int = 8
     agent_max_sql: int = 6
     agent_timeout_sec: int = 60
-    agent_max_input_tokens: int = 40000
+    agent_max_input_tokens: int = 150000  # cumulative over the calls of one question (~9k per call)
 
     # Investigation mode (Phase 4)
     agent_inv_max_turns: int = 14
     agent_inv_max_sql: int = 12
     agent_inv_timeout_sec: int = 90
-    agent_inv_max_input_tokens: int = 120000
+    agent_inv_max_input_tokens: int = 400000
     agent_forced_min_sec: int = 10
 
     # Documents

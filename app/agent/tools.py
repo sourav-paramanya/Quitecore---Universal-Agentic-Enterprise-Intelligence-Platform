@@ -9,13 +9,13 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import sqlalchemy
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agent.models import Budget, Evidence, FinalAnswer
+from app.agent.models import Budget, CitationItem, Evidence, FinalAnswer
 from app.agent.numbers import extract_numbers
 from app.analytics import analysis
 from app.analytics.calculations import CALCULATIONS
@@ -152,8 +152,40 @@ class ClarifyArgs(BaseModel):
     options: list[str] = Field(default_factory=list)
 
 
+class BlockSpec(BaseModel):
+    """One UI block. Set `type` and only that type's fields:
+    metric_card: label, value, evidence_ref (unit, period optional);
+    table: columns, rows, evidence_ref;
+    chart: chart (bar|line), x (column name), y (column names), evidence_ref (title optional);
+    text: markdown;
+    citations: items (each: source document|knowledge_db, filename, page, chunk_id)."""
+
+    # One flat object instead of a union: some providers (Gemini) drop unions/anyOf/$defs from tool schemas and
+    # the model would never see the block shapes. FinalAnswer still validates the submitted blocks strictly.
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["metric_card", "table", "chart", "text", "citations"]
+    label: str | None = Field(default=None, description="metric_card: what the number is")
+    value: float | None = Field(default=None, description="metric_card: the number, exactly as in the evidence")
+    unit: str | None = Field(default=None, description="metric_card: unit, e.g. MT, MMCFD")
+    period: str | None = Field(default=None, description="metric_card: the period the value covers")
+    columns: list[str] | None = Field(default=None, description="table: column names")
+    rows: list[list[str | float | None]] | None = Field(default=None, description="table: rows of cell values")
+    chart: Literal["bar", "line"] | None = Field(default=None, description="chart: bar or line")
+    x: str | None = Field(default=None, description="chart: the evidence column for the x axis")
+    y: list[str] | None = Field(default=None, description="chart: the evidence columns plotted")
+    title: str | None = Field(default=None, description="chart: title")
+    markdown: str | None = Field(default=None, description="text: Markdown text")
+    items: list[CitationItem] | None = Field(default=None, description="citations: the sources used")
+    evidence_ref: str | None = Field(default=None, description="metric_card/table/chart: the evidence id (q1, c1, ...)")
+
+
+class AnswerSpec(FinalAnswer):
+    blocks: list[BlockSpec] = []
+
+
 class SubmitArgs(BaseModel):
-    answer: FinalAnswer
+    answer: AnswerSpec
 
 
 # ---- tools --------------------------------------------------------------------------------------
@@ -418,7 +450,7 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
     def tool_clarify(question: str, options: list[str] | None = None) -> str:
         return "ok"
 
-    def tool_submit(answer: FinalAnswer) -> str:
+    def tool_submit(answer: AnswerSpec) -> str:
         return "submitted"
 
     def mk(fn, name, schema, desc):
