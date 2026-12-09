@@ -82,3 +82,24 @@ def test_two_periods_in_one_question(kb):
 def test_no_period(kb):
     assert resolve_periods("Padma oil sales", kb, AS_OF) == []
     assert resolve_periods("May I ask about Titas?", kb, AS_OF) == []
+
+
+# ---- final-review fixes ----
+
+def test_invalid_dates_are_skipped_not_crashing(kb):
+    for q in ["31/02/2026 er bikri", "৩০ ফেব্রুয়ারি ২০২৬ তারিখে", "on 2026-13-45", "in 2026-00"]:
+        assert resolve_periods(q, kb, AS_OF) == [], q
+
+
+def test_month_names_are_not_prefixes(kb):
+    assert spans("মেঘনা পেট্রোলিয়ামের গত মাসের বিক্রি কত মেট্রিক টন?", kb) == [(date(2026, 9, 1), date(2026, 10, 1))]
+    assert resolve_periods("the marching band, septic tank, junior staff জুনিয়র", kb, AS_OF) == []
+    assert spans("সেপ্টেম্বরে কত ছিল?", kb) == [(date(2026, 9, 1), date(2026, 10, 1))]
+
+
+def test_bangla_relative_phrases_are_not_prefixes(kb):
+    assert resolve_periods("আজীবন সদস্য, এখনো জানি না", kb, AS_OF) == []
+
+
+def test_fiscal_word_needs_word_boundary(kb):
+    assert spans("please verify 2026-10", kb) == [(date(2026, 10, 1), date(2026, 11, 1))]

@@ -40,3 +40,12 @@ def test_period_and_metric_scoring():
 def test_report_lists_misses():
     md = render_understanding_report(evaluate_understanding(DS, KB))
     assert "Entity recall" in md and "organization:99" in md and "| b |" in md
+
+
+def test_extra_periods_count_as_wrong():
+    from evals.schema import Dataset as D
+
+    ds = D(directory=Path("."), golden={}, cases=[case("x", "মেঘনা গত মাসে কত মেট্রিক টন?", lang="bn",
+                                                       periods=[{"start": "2026-09-01", "end": "2026-10-01"}])])
+    r = evaluate_understanding(ds, KB)
+    assert r.period_ok == 1  # after the month-prefix fix there is no stray 2026-05 period

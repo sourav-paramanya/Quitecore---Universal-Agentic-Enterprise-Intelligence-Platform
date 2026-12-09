@@ -52,7 +52,9 @@ _WORD_VALUES.update({unicodedata.normalize("NFC", w): v for w, v in {"ছয়"
 _HUNDREDS = {"hundred", "শো", "শত", "শ"}
 _WORD_SCALES = {unicodedata.normalize("NFC", k): v for k, v in _SCALES.items()}
 _CONNECTORS = {"and"}
-_LONE_ONE = {"one", unicodedata.normalize("NFC", "এক")}
+_AMBIGUOUS_NINE = unicodedata.normalize("NFC", "নয়")  # also means "not"
+_UNIT_WORDS = {unicodedata.normalize("NFC", w) for w in (
+    "মাস", "দিন", "বছর", "সপ্তাহ", "ঘণ্টা", "টন", "মেট্রিক", "ব্যারেল", "শতাংশ", "কোম্পানি", "ক্ষেত্র", "গ্যাসক্ষেত্র")}
 _BN_CLASSIFIERS = tuple(unicodedata.normalize("NFC", s) for s in ("টি", "টা", "জন", "খানা"))
 _WORD = re.compile(r"[A-Za-z]+|[\u0980-\u09FF]+")
 
@@ -101,8 +103,11 @@ def _word_numbers(text: str, taken: list[tuple[int, int]]) -> list["NumberToken"
             last_end = e
             j += 1
         value = total + current
-        lone_one = len(parts) == 1 and unicodedata.normalize("NFC", parts[0]).casefold() in _LONE_ONE
-        if parts and not lone_one:
+        single = len(parts) == 1
+        lone_one = single and value == 1  # "one", "এক", "একটি", "একজন": an article, not a figure
+        next_word = unicodedata.normalize("NFC", words[j][2]) if j < len(words) else ""
+        bare_nine = single and unicodedata.normalize("NFC", parts[0]) == _AMBIGUOUS_NINE and next_word not in _UNIT_WORDS
+        if parts and not lone_one and not bare_nine:
             out.append(NumberToken(value=value, raw=" ".join(parts), start=start, end=last_end, scaled=True))
         i = max(j, i + 1)
     return out

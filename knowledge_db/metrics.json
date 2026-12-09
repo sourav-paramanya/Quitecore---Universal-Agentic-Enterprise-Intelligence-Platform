@@ -1,5 +1,5 @@
 {
-  "_note": "DRAFT metric catalogue: which table/column holds a business metric and how it aggregates (measure: rate = SUM per day then AVG across days; quantity = SUM; level = last reported day). Written from schema.json; aliases in English, Bangla and Banglish. Awaiting EMRD review.",
+  "_note": "DRAFT metric catalogue: which table/column holds a business metric and how it aggregates (measure: rate = SUM per day then AVG across days; quantity = SUM; level = last reported day). Written from schema.json; aliases in English, Bangla and Banglish. Awaiting EMRD review. 'related_entities': entities whose presence in a question makes this metric the likely reading of a generic metric word (e.g. a distribution company + 'supply').",
   "metrics": [
     {
       "id": "oil_sales",
@@ -166,7 +166,20 @@
         "sector_id"
       ],
       "glossary_id": "gas_distribution",
-      "status": "draft"
+      "status": "draft",
+      "related_entities": [
+        {
+          "type": "organization",
+          "ids": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ]
+        }
+      ]
     },
     {
       "id": "gas_distribution_monthly",
@@ -188,7 +201,20 @@
         "org_id",
         "sector_id"
       ],
-      "status": "draft"
+      "status": "draft",
+      "related_entities": [
+        {
+          "type": "organization",
+          "ids": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ]
+        }
+      ]
     },
     {
       "id": "gas_transmission_inflow",
@@ -211,7 +237,15 @@
         "org_id"
       ],
       "glossary_id": "gas_transmission",
-      "status": "draft"
+      "status": "draft",
+      "related_entities": [
+        {
+          "type": "organization",
+          "ids": [
+            12
+          ]
+        }
+      ]
     },
     {
       "id": "gas_transmission_outflow",
@@ -232,7 +266,15 @@
         "org_id"
       ],
       "glossary_id": "gas_transmission",
-      "status": "draft"
+      "status": "draft",
+      "related_entities": [
+        {
+          "type": "organization",
+          "ids": [
+            12
+          ]
+        }
+      ]
     },
     {
       "id": "gas_transmission",
@@ -257,7 +299,15 @@
         "org_id"
       ],
       "glossary_id": "gas_transmission",
-      "status": "draft"
+      "status": "draft",
+      "related_entities": [
+        {
+          "type": "organization",
+          "ids": [
+            12
+          ]
+        }
+      ]
     },
     {
       "id": "coal_production",

@@ -83,7 +83,7 @@ def evaluate_understanding(ds: Dataset, kb: KnowledgeBase) -> UnderstandingRepor
         if e.periods:
             pc += 1
             resolved = {(p.start, p.end) for p in u.periods}
-            cu.periods_ok = all((p.start, p.end) in resolved for p in e.periods)
+            cu.periods_ok = resolved == {(p.start, p.end) for p in e.periods}  # missing or extra periods both fail
             pok += cu.periods_ok
         if e.metrics:
             mc += 1

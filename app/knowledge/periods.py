@@ -26,6 +26,16 @@ class Period(BaseModel):
     ambiguous: bool = False
 
 
+_BN_ENDINGS = ("ে", "-এ", "এ", "এর", "ের", "র", "য়ের", "য়")
+
+
+def _safe_date(y: int, m: int, d: int) -> date | None:
+    try:
+        return date(y, m, d)
+    except ValueError:
+        return None
+
+
 def _norm(s: str) -> str:
     return unicodedata.normalize("NFC", s).casefold().translate(_BN_DIGITS)
 
@@ -56,7 +66,7 @@ def _fy_start(d: date) -> int:
 def _phrase_regex(phrase: str, number: str) -> str:
     p = re.escape(_norm(phrase)).replace(r"\{n\}", rf"(?P<n>{number})")
     left = rf"(?<![a-z0-9{_BN}])"
-    right = r"(?![a-z0-9])" if phrase[-1:].isascii() else ""
+    right = r"(?![a-z0-9])" if phrase[-1:].isascii() else rf"(?![{_BN}])"
     return left + p.replace(r"\ ", r"\s+") + right
 
 
@@ -96,28 +106,37 @@ def resolve_periods(text: str, kb: KnowledgeBase, as_of: date) -> list[Period]:
     numbers = {_norm(k): v for k, v in te.get("number_words", {}).items()}
     number_alt = r"\d{1,2}" + ("|" + "|".join(sorted(map(re.escape, numbers), key=len, reverse=True)) if numbers else "")
     fiscal = [_norm(w) for w in te.get("fiscal_words", [])]
-    mname = rf"(?<![a-z{_BN}])(?P<mon>{month_alt})(?:[{_BN}]*|(?![a-z]))"
+    endings = "|".join(map(re.escape, sorted({_norm(e) for e in _BN_ENDINGS}, key=len, reverse=True)))
+    mname = rf"(?<![a-z{_BN}])(?P<mon>{month_alt})(?:{endings})?(?![a-z{_BN}])"
 
     found: list[tuple[int, int, list[Period]]] = []
 
-    def add(m: re.Match, periods: list[Period]) -> None:
-        if periods:
-            found.append((m.start(), m.end(), periods))
+    def add(m: re.Match, periods: list[Period | None]) -> None:
+        valid = [p for p in periods if p is not None]
+        if periods:  # an invalid date (31/02) still claims its words, so no shorter reading of them is guessed
+            found.append((m.start(), m.end(), valid))
+
+    def day(y: int, mo: int, d: int, matched: str) -> Period | None:
+        v = _safe_date(y, mo, d)
+        return _day(v, matched) if v else None
+
+    def month(y: int, mo: int, matched: str) -> Period | None:
+        return _month(y, mo, matched) if 1 <= mo <= 12 else None
 
     for m in re.finditer(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)", t):
-        add(m, [_day(date(int(m[1]), int(m[2]), int(m[3])), m[0])])
+        add(m, [day(int(m[1]), int(m[2]), int(m[3]), m[0])])
     for m in re.finditer(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{4})(?!\d)", t):
-        add(m, [_day(date(int(m[3]), int(m[2]), int(m[1])), m[0])])
+        add(m, [day(int(m[3]), int(m[2]), int(m[1]), m[0])])
     for m in re.finditer(rf"(?<!\d)(?P<d>\d{{1,2}})\s+{mname}[\s,]+(?P<y>\d{{4}})(?!\d)", t):
-        add(m, [_day(date(int(m["y"]), months[m["mon"]], int(m["d"])), m[0])])
+        add(m, [day(int(m["y"]), months[m["mon"]], int(m["d"]), m[0])])
     for m in re.finditer(r"(?:fy\s*)?(?<!\d)(\d{4})\s*[-–/]\s*(\d{4}|\d{2})(?![\d-])", t):
         a, b = int(m[1]), int(m[2])
         b_full = b if b > 99 else (a // 100) * 100 + b
-        context = t[max(0, m.start() - 15): m.end() + 15]
-        if b_full == a + 1 or any(w in context for w in fiscal):
+        context_words = set(re.findall(rf"[a-z]+|[{_BN}]+", t[max(0, m.start() - 15): m.end() + 15]))
+        if b_full == a + 1 or context_words & set(fiscal):
             add(m, [_fy(a, m[0])])
-        elif b <= 12 and len(m[2]) == 2:
-            add(m, [_month(a, b, m[0])])
+        elif len(m[2]) == 2:
+            add(m, [month(a, b, m[0])])
     for m in re.finditer(rf"{mname}[\s,\-]+(?P<y>\d{{4}})(?!\d)", t):
         add(m, [_month(int(m["y"]), months[m["mon"]], m[0])])
     for m in re.finditer(mname, t):

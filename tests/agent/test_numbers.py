@@ -35,3 +35,16 @@ def test_validator_flags_number_words_not_in_evidence():
     a = FinalAnswer(route="sql_analytics", execution_mode="single", status="supported", language="bn",
                     answer_text="বিক্রি প্রায় বারো হাজার MT।", evidence_refs=["q1"])
     assert validate_answer(a, ev, res, kb, "bikri koto?")
+
+
+# ---- final-review fixes ----
+
+def test_bangla_negation_and_indefinite_one_are_not_numbers():
+    for text in ["এটা ঠিক নয়", "এটি উৎপাদন নয়, সরবরাহ", "পদ্মা অয়েলের নয়, যমুনার", "একটি কোম্পানি বেছে নিন", "একজন কর্মকর্তা", "একটা প্রশ্ন"]:
+        assert extract_numbers(text) == [], text
+
+
+def test_bangla_nine_with_unit_or_classifier_is_a_number():
+    assert extract_numbers("নয়টি কোম্পানি") == [9.0]
+    assert extract_numbers("নয় মাস") == [9.0]
+    assert extract_numbers("নয় হাজার টন") == [9000.0]

@@ -27,7 +27,8 @@ def test_bundle_for_banglish_sales_question(kb):
 def test_bundle_separates_entity_and_metric_words(kb):
     u = understand("Titas gas supply gotokal koto?", kb, AS_OF)
     assert {("gas_field", 14), ("organization", 13)} <= ents(u)
-    assert u.ambiguous and u.metrics[0].id == "gas_supply"
+    # Titas is ambiguous (field vs distribution company): both readings of "supply" are offered, distribution first
+    assert u.ambiguous and {"gas_supply", "gas_distribution_daily"} <= {m.id for m in u.metrics}
     u2 = understand("gotokal LNG supply koto?", kb, AS_OF)
     assert ("gas_cat", "LNG") in ents(u2) and u2.metrics[0].id == "gas_supply"
 
@@ -56,3 +57,17 @@ def test_render_contains_each_kind(kb):
 
 def test_empty_bundle_renders_nothing(kb):
     assert render_understanding(Understanding()) == ""
+
+
+# ---- final-review fixes ----
+
+def test_distribution_company_supply_ranks_distribution_metric_first(kb):
+    u = understand("How did Titas Gas's average daily supply change from August to September 2026?", kb, AS_OF)
+    assert u.metrics[0].id == "gas_distribution_daily"
+
+
+def test_country_words_do_not_create_ambiguity(kb):
+    u = understand("Where is Bangladesh's only active underground coal mine?", kb, AS_OF)
+    assert u.ambiguous == []
+    u2 = understand("When was the Energy and Mineral Resources Division established?", kb, AS_OF)
+    assert u2.ambiguous == []

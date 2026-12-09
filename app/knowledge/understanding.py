@@ -35,7 +35,7 @@ def understand(text: str, kb: KnowledgeBase, as_of: date, history: list[str] = [
             if (c.type, c.id) not in seen:
                 seen.add((c.type, c.id))
                 from_history.append(c)
-    metrics = find_metrics(text, kb)
+    metrics = _promote_related(find_metrics(text, kb), entities, kb)
     return Understanding(
         entities=entities,
         groups=resolve_product_groups(entities, kb),
@@ -44,6 +44,30 @@ def understand(text: str, kb: KnowledgeBase, as_of: date, history: list[str] = [
         periods=resolve_periods(text, kb, as_of),
         from_history=from_history,
     )
+
+
+def _promote_related(metrics: list[MetricCandidate], entities: list[EntityCandidate], kb: KnowledgeBase) -> list[MetricCandidate]:
+    """When the question has a metric word and names an entity a metric is tied to (a distribution company and
+    'supply'), that metric is the likelier reading: put it first. Ties come from data (metrics.json related_entities)."""
+    if not metrics:
+        return metrics
+    present = {(c.type, c.id) for c in entities}
+    related = []
+    for m in kb.metrics:
+        if any((r["type"], i) in present for r in m.get("related_entities", []) for i in r["ids"]):
+            related.append(m)
+    if not related:
+        return metrics
+    best_score = max(c.score for c in metrics)
+    promoted = []
+    for m in related:
+        existing = next((c for c in metrics if c.id == m["id"]), None)
+        promoted.append(existing or MetricCandidate(
+            id=m["id"], name=m["name_en"], score=best_score, matched="(related entity)", table=m["table"],
+            column=m["column"], measure=m["measure"], unit=m["unit"], filters=list(m["filters"]),
+            draft=m.get("status") == "draft"))
+    ids = {c.id for c in promoted}
+    return [*promoted, *(c for c in metrics if c.id not in ids)][:4]
 
 
 def _entity_line(c: EntityCandidate) -> str:

@@ -25,13 +25,13 @@ _None yet._
 
 `python -m evals understand` — deterministic understanding bundle only (no LLM). 147 cases, 2026-12-09.
 
-| Measure | Before data fixes | After | Target (Phase 3 spec §6) |
-|---|---|---|---|
-| Entity recall (vs `expected.mentions`) | 100.0% | 100.0% | ≥ 90% |
-| Entity recall, typo cases | 100.0% | 100.0% | ≥ 80% |
-| Entity precision | 45.6% (bn 22.1%) | 66.5% (bn 65.5%) | — |
-| Periods correct | 93/96 (96.9%) | 96/96 (100%) | 100% |
-| Metrics found | 79/88 (89.8%) | 87/88 (98.9%) | ≥ 90% |
+| Measure | Before data fixes | After data fixes | After final review | Target (Phase 3 spec §6) |
+|---|---|---|---|---|
+| Entity recall (vs `expected.mentions`) | 100.0% | 100.0% | 100.0% | ≥ 90% |
+| Entity recall, typo cases | 100.0% | 100.0% | 100.0% | ≥ 80% |
+| Entity precision | 45.6% (bn 22.1%) | 66.5% (bn 65.5%) | 67.7% | — |
+| Periods correct (extra periods now count as wrong) | 93/96 (96.9%) | 96/96 (100%) | 96/96 (100%) | 100% |
+| Metrics found | 79/88 (89.8%) | 87/88 (98.9%) | 88/88 (100%) | ≥ 90% |
 
 Data fixes (all draft vocabulary, no per-question code): time phrases "gato mashe", "ager {n} mash", "ei orthobochore";
 metric aliases "sell", "supplies"/"supplied", "খাতে", "receive", "ট্রান্সমিশন"; Bangla generic words (গ্যাস, তেল, কোম্পানি …);
@@ -39,5 +39,7 @@ draft alias "জিটিসিএল". Code fixes: a full multi-word name made 
 stripped only when 3+ letters remain; the danda "।" separates words; the "entity word is not a metric word" filter was removed
 (it hid condensate).
 
-Known miss: cp-016 ("Titas Gas's average daily supply") is distribution, but the bare word "supply" maps to `gas_supply`;
+Final-review fixes: month names no longer match inside words (মে in মেঘনা/মেট্রিক, march in marching); invalid dates are skipped; "fy" needs a word boundary; distribution/transmission companies make their metric the first reading of a generic word like "supply" (metrics.json `related_entities`); country/institution words are generic.
+
+Formerly known miss (fixed by `related_entities`): cp-016 ("Titas Gas's average daily supply") is distribution, but the bare word "supply" maps to `gas_supply`;
 telling them apart needs context, which is left to the LLM.
