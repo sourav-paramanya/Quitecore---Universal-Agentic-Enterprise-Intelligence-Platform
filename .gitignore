@@ -225,7 +225,7 @@ __marimo__/
 # Evaluation run reports
 evals/reports/
 data/chroma/
-data/app_state.sqlite
+data/app_state.sqlite*
 
 # local backup of .env (holds secrets)
 .env.backup
