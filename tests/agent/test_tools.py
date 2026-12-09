@@ -52,7 +52,7 @@ def call(ctx, name, **args):
 
 def test_tool_names_and_terminal_set(ctx):
     assert set(tools(ctx)) == {"resolve_entities", "get_schema", "run_sql", "calculate", "search_documents",
-                               "lookup_glossary", "ask_clarification", "submit_answer"}
+                               "lookup_glossary", "find_metric", "resolve_period", "ask_clarification", "submit_answer"}
     assert TERMINAL_TOOLS == {"submit_answer", "ask_clarification"}
 
 
@@ -163,3 +163,16 @@ def test_run_sql_refused_after_deadline(ctx):
     ctx.budget.deadline = 0.0
     r = call(ctx, "run_sql", sql="SELECT sale FROM oil_sale", purpose="x")
     assert r == {"error": "time limit reached; answer from the evidence you have"} and ctx.budget.sql_calls == 0
+
+
+def test_find_metric_and_resolve_period_tools(ctx):
+    m = call(ctx, "find_metric", text="gas supply koto")
+    assert m["candidates"][0]["id"] == "gas_supply"
+    p = call(ctx, "resolve_period", text="ager mash")
+    assert p["periods"][0]["start"] == "2026-09-01" and p["periods"][0]["end"] == "2026-10-01"
+
+
+def test_resolve_entities_tool_reports_groups(ctx):
+    r = call(ctx, "resolve_entities", text="diesel and Meghna")
+    assert r["groups"][0]["ids"] == [12, 19]
+    assert r["ambiguous"][0]["span"] == "meghna"

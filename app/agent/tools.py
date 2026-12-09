@@ -19,7 +19,9 @@ from app.agent.models import Budget, Evidence, FinalAnswer
 from app.agent.numbers import extract_numbers
 from app.analytics.calculations import CALCULATIONS
 from app.core.config import Settings
-from app.knowledge.entity_resolver import resolve_entities
+from app.knowledge.entity_resolver import ambiguity_groups, resolve_entities, resolve_product_groups
+from app.knowledge.metrics import find_metrics
+from app.knowledge.periods import resolve_periods
 from app.knowledge.glossary import lookup_glossary
 from app.knowledge.schema_info import describe_tables
 from app.knowledge.structured_kb import KnowledgeBase
@@ -116,6 +118,10 @@ class GlossaryArgs(BaseModel):
     term: str
 
 
+class TextArgs(BaseModel):
+    text: str
+
+
 class ClarifyArgs(BaseModel):
     question: str = Field(description="the clarification question, in the user's answer language")
     options: list[str] = Field(default_factory=list)
@@ -135,7 +141,9 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         ctx.evidence[eid] = Evidence(source_type="entity", source_id=eid, description=f"entity candidates for {text!r}",
                                      content=[c.model_dump() for c in cands], execution_status="success" if cands else "empty")
         ctx.emit("tool", {"name": "resolve_entities", "summary": f"{len(cands)} candidates"})
-        return _dump({"evidence_id": eid, "candidates": [c.model_dump() for c in cands]})
+        return _dump({"evidence_id": eid, "candidates": [c.model_dump() for c in cands],
+                      "groups": [g.model_dump() for g in resolve_product_groups(cands, ctx.kb)],
+                      "ambiguous": [a.model_dump() for a in ambiguity_groups(cands)]})
 
     def tool_schema(tables: list[str] | None = None, domain: str | None = None) -> str:
         ctx.emit("tool", {"name": "get_schema", "summary": ", ".join(tables or []) or (domain or "")})
@@ -251,6 +259,14 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                                      citation={"source": "knowledge_db", "filename": "glossary.json"})
         return _dump({"evidence_id": gid, **entry.model_dump()})
 
+    def tool_metric(text: str) -> str:
+        ctx.emit("tool", {"name": "find_metric", "summary": text})
+        return _dump({"candidates": [m.model_dump() for m in find_metrics(text, ctx.kb)]})
+
+    def tool_period(text: str) -> str:
+        ctx.emit("tool", {"name": "resolve_period", "summary": text})
+        return _dump({"periods": [p.model_dump() for p in resolve_periods(text, ctx.kb, ctx.as_of)]})
+
     def tool_clarify(question: str, options: list[str] | None = None) -> str:
         return "ok"
 
@@ -267,6 +283,8 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         mk(tool_calc, "calculate", CalcArgs, "Do arithmetic on evidence values. Never compute numbers yourself."),
         mk(tool_search, "search_documents", SearchArgs, "Search company documents; returns passages with file and page."),
         mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
+        mk(tool_metric, "find_metric", TextArgs, "Which table/column/measure a business metric word refers to (draft catalogue)."),
+        mk(tool_period, "resolve_period", TextArgs, "Turn time words (yesterday, ager mash, FY 2025-26 ...) into exact date ranges [start, end)."),
         mk(tool_clarify, "ask_clarification", ClarifyArgs, "Finish by asking the user to clarify an ambiguous question."),
         mk(tool_submit, "submit_answer", SubmitArgs, "Finish by submitting the final structured answer."),
     ]

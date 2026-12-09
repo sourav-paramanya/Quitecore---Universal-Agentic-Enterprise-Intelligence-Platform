@@ -5,7 +5,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from app.agent.models import EntityRef
-from app.knowledge.entity_resolver import EntityCandidate
+from app.knowledge.understanding import Understanding, render_understanding
 from app.knowledge.schema_info import table_catalogue
 from app.knowledge.structured_kb import KnowledgeBase
 
@@ -69,11 +69,11 @@ def build_system_prompt(kb: KnowledgeBase, as_of: date) -> str:
     return _POLICY.format(today=as_of.isoformat(), measures=measures, catalogue=table_catalogue(kb))
 
 
-def build_user_turn(message: str, hints: list[EntityCandidate], history: list[Turn]) -> str:
+def build_user_turn(message: str, understanding: Understanding, history: list[Turn]) -> str:
     parts = [message]
+    hints = render_understanding(understanding)
     if hints:
-        parts.append("Entity hints (from the knowledge DB; may be ambiguous):\n" + "\n".join(
-            f"- {h.type} {h.id} {h.name} ({h.score:g})" for h in hints))
+        parts.append(hints)
     recent = history[-MAX_HISTORY:]
     if recent:
         lines = []

@@ -25,7 +25,7 @@ from app.agent.prompt import MAX_HISTORY, Turn, build_system_prompt, build_user_
 from app.agent.tools import TERMINAL_TOOLS, ToolContext, build_tools
 from app.agent.validator import strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer
 from app.core.config import Settings
-from app.knowledge.entity_resolver import entity_hints
+from app.knowledge.understanding import understand
 from app.knowledge.structured_kb import KnowledgeBase
 from app.rag.store import DocumentStore
 
@@ -146,7 +146,8 @@ class Assistant:
 
         def prepare(state: _State) -> dict:
             turns = [Turn.model_validate(t) for t in state.get("turns", [])]
-            user = build_user_turn(state["question"], entity_hints(state["question"], kb), turns)
+            bundle = understand(state["question"], kb, as_of, history=[t.user for t in turns])
+            user = build_user_turn(state["question"], bundle, turns)
             return {"messages": [SystemMessage(build_system_prompt(kb, as_of)), HumanMessage(user)]}
 
         def check_cancel() -> None:

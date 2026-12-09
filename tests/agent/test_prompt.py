@@ -26,13 +26,17 @@ def test_system_prompt_has_no_eval_content():
 
 
 def test_user_turn_with_hints_and_history():
-    hints = [EntityCandidate(type="organization", id=23, name="POPLC", score=100.0, matched="padma oil")]
+    from app.knowledge.understanding import Understanding
+
+    hints = Understanding(entities=[EntityCandidate(type="organization", id=23, name="POPLC", score=100.0, matched="padma oil")])
     history = [Turn(user=f"q{i}", answer_text=f"a{i}", entities=[EntityRef(type="organization", id=23)], period=None) for i in range(5)]
     u = build_user_turn("ar Jamuna er?", hints, history)
     assert u.startswith("ar Jamuna er?")
-    assert "organization 23 POPLC (100)" in u
+    assert "entity: organization 23 POPLC (100)" in u
     assert "q4" in u and "q2" in u and "q1" not in u  # last 3 turns only
 
 
 def test_user_turn_plain():
-    assert build_user_turn("hello", [], []) == "hello"
+    from app.knowledge.understanding import Understanding
+
+    assert build_user_turn("hello", Understanding(), []) == "hello"
