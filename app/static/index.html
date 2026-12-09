@@ -40,6 +40,11 @@ header { display: flex; align-items: center; gap: 12px; padding: 10px 20px; back
 .brand { flex: 1; min-width: 0; }
 .brand b { font-size: 16px; }
 .brand span { color: var(--ink2); font-size: 12.5px; margin-left: 8px; }
+.stats { display: flex; gap: 8px; font-size: 12px; color: var(--ink2); }
+.stats span { border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; white-space: nowrap;
+              font-variant-numeric: tabular-nums; }
+.stats span:empty { display: none; }
+.stats b { color: var(--ink); font-weight: 600; }
 .who { color: var(--ink2); font-size: 13px; white-space: nowrap; }
 .who input { width: 116px; font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border);
              border-radius: 6px; background: var(--page); color: var(--ink); }
@@ -163,12 +168,18 @@ textarea { flex: 1; resize: none; font: inherit; padding: 10px 14px; border-radi
         border-radius: 12px; font-weight: 600; }
 #send.stop { background: var(--surface); color: var(--ink); border-color: var(--border); }
 .hint { color: var(--ink2); font-size: 12px; margin-top: 6px; }
+@media (max-width: 900px) { .brand span { display: none; } }
+@media (max-width: 700px) { .stats { display: none; } }
 @media (max-width: 560px) { .brand span, .hint { display: none; } .compare .sides { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><b>Quitecore</b><span>EMRD knowledge &amp; analytics assistant</span></div>
+  <div class="stats" aria-live="polite">
+    <span id="chatTokens" title="Tokens used by this chat (input / output)"></span>
+    <span id="todayTokens" title="Tokens used today by everyone (UTC day), from GET /usage"></span>
+  </div>
   <label class="who">User <input id="user" autocomplete="off" aria-label="user_id"></label>
   <button id="new" type="button" title="Start a new session">+ New chat</button>
 </header>
@@ -805,8 +816,12 @@ function answerCard(payload, steps) {
 
   const foot = el("div", {class: "foot"});
   if (payload.latency_ms != null) foot.append(el("span", {text: `${(payload.latency_ms / 1000).toFixed(1)} s`}));
-  const tokens = (payload.usage?.input_tokens || 0) + (payload.usage?.output_tokens || 0);
-  if (tokens) foot.append(el("span", {text: `${fmt(tokens)} tokens`}));
+  const u = payload.usage || {};
+  if (u.input_tokens || u.output_tokens) {
+    const tiers = Object.entries(payload.usage_by_tier || {}).filter(([, v]) => v.input_tokens || v.output_tokens)
+      .map(([name, v]) => `${name}: in ${fmt(v.input_tokens)} / out ${fmt(v.output_tokens)}`).join("\n");
+    foot.append(el("span", {text: `in ${fmt(u.input_tokens || 0)} · out ${fmt(u.output_tokens || 0)} tokens`, title: tiers || "Tokens used by this answer"}));
+  }
   const copy = el("button", {type: "button", text: "Copy answer", onclick: async () => {
     try { await navigator.clipboard.writeText(a.answer_text || ""); copy.textContent = "Copied"; } catch { copy.textContent = "Copy failed"; }
     setTimeout(() => { copy.textContent = "Copy answer"; }, 1500);
@@ -832,12 +847,37 @@ function emptyState() {
     el("p", {text: "Ask about EMRD data and documents in Bangla, English or Banglish."}),
     el("div", {class: "samples"}, SAMPLES.map(([kind, q]) => el("button", {type: "button", onclick: () => send(q)}, el("small", {text: kind}), q)))));
 }
+// ---- token totals: this chat (summed from its answers) and today (GET /usage, everyone, UTC day) ----
+let chatUse = {i: 0, o: 0};
+function renderChatTokens() {
+  const box = $("chatTokens");
+  box.replaceChildren();
+  if (chatUse.i || chatUse.o) box.append("This chat ", el("b", {text: `in ${fmt(chatUse.i)}`}), " · ", el("b", {text: `out ${fmt(chatUse.o)}`}));
+}
+function addChatTokens(u) { chatUse.i += (u && u.input_tokens) || 0; chatUse.o += (u && u.output_tokens) || 0; renderChatTokens(); }
+async function refreshToday() {
+  const box = $("todayTokens"), day = new Date().toISOString().slice(0, 10);
+  try {
+    const res = await fetch(`/usage?from=${day}&to=${day}`);
+    if (!res.ok) return;
+    const t = (await res.json()), total = t.total, sum = (k) => Object.values(total.tokens).reduce((s, v) => s + (v[k] || 0), 0);
+    box.replaceChildren();
+    if (!total.questions) return;
+    box.append("Today ", el("b", {text: `in ${fmt(sum("input_tokens"))}`}), " · ", el("b", {text: `out ${fmt(sum("output_tokens"))}`}));
+    if (total.cost != null) box.append(" · ", el("b", {text: `${t.currency} ${total.cost.toLocaleString("en-US", {maximumFractionDigits: 4})}`}));
+    else if (total.cost_note) box.title = "Tokens used today by everyone (UTC day). Cost: " + total.cost_note;
+  } catch {}
+}
 async function loadHistory() {
   emptyState();
+  chatUse = {i: 0, o: 0};
+  renderChatTokens();
+  refreshToday();
   try {
     const res = await fetch(`/sessions/${encodeURIComponent(user())}/${encodeURIComponent(session)}`);
     if (!res.ok) return;
     for (const e of (await res.json()).exchanges) {
+      if (e.reply) addChatTokens(e.reply.usage);
       mine(e.question);
       add("bot", e.reply ? answerCard(e.reply) : failure(e.outcome === "cancelled" ? "Stopped." : "The assistant failed to answer."));
     }
@@ -877,7 +917,7 @@ async function send(text) {
         try { d = data ? JSON.parse(data) : {}; } catch {}
         if (kind === "progress") step(d.message || (d.plan ? "Planning an investigation: " + d.plan.join(" → ") : "Working…"));
         else if (kind === "tool") step(`${d.name}${d.summary ? ": " + d.summary : ""}`);
-        else if (kind === "final_answer") { finish(answerCard(d, steps)); done = true; }
+        else if (kind === "final_answer") { finish(answerCard(d, steps)); addChatTokens(d.usage); refreshToday(); done = true; }
         else if (kind === "error") { finish(failure(d.message || "Error")); done = true; }
       }
     }
@@ -902,7 +942,7 @@ function setBusy(on) {
 const grow = () => { const q = $("q"); q.style.height = "auto"; q.style.height = Math.min(q.scrollHeight, 160) + "px"; };
 $("user").value = store.get("user") || "demo-user";
 $("user").addEventListener("change", () => { $("user").value = user(); store.set("user", user()); loadHistory(); });
-$("new").addEventListener("click", () => { session = newId(); emptyState(); $("q").focus(); });
+$("new").addEventListener("click", () => { session = newId(); emptyState(); chatUse = {i: 0, o: 0}; renderChatTokens(); $("q").focus(); });
 $("form").addEventListener("submit", (e) => {
   e.preventDefault();
   if (busy) { busy.abort(); return; }
