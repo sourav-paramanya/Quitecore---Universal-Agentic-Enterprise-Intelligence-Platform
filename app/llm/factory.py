@@ -1,7 +1,8 @@
 """Build a chat model for a tier from settings; the only place that knows provider names.
 
-Only the model name and the API key are required: the provider follows from the model name (gemini-* → Google,
-claude-* → Anthropic, gpt-*/o* → OpenAI), or is OpenAI-compatible when LLM_BASE_URL is set. LLM_PROVIDER overrides.
+Only the model name and the API key are required. The provider comes from, in order: LLM_PROVIDER; a provider prefix
+on the model ("gemini/gemini-3.5-flash-lite", "openai/...", "anthropic/...", "openai_compatible/..."); the model name
+(gemini-* → Google, claude-* → Anthropic, gpt-*/o* → OpenAI); OpenAI-compatible when LLM_BASE_URL is set.
 LLM_BASE_URL is used only for openai_compatible, so a provider's key is never sent to another host."""
 
 import logging
@@ -22,11 +23,26 @@ _PROVIDERS = {
     "anthropic": "anthropic",
     "google_genai": "google_genai",
 }
+_PREFIXES: dict[str, LLMProvider] = {
+    "gemini": "google_genai", "google": "google_genai", "google_genai": "google_genai",
+    "openai": "openai", "anthropic": "anthropic", "claude": "anthropic",
+    "openai_compatible": "openai_compatible",
+}
 _BY_NAME: list[tuple[re.Pattern, LLMProvider]] = [
     (re.compile(r"^(models/)?(gemini|gemma)"), "google_genai"),
     (re.compile(r"^claude"), "anthropic"),
     (re.compile(r"^(gpt-|chatgpt|o\d)"), "openai"),
 ]
+
+
+def split_model(value: str) -> tuple[LLMProvider | None, str]:
+    """"gemini/gemini-3.5-flash-lite" → ("google_genai", "gemini-3.5-flash-lite"); an unknown prefix (e.g.
+    "meta-llama/llama-3", "models/gemini-2.5-pro") stays part of the model name."""
+    value = value.strip()
+    head, sep, rest = value.partition("/")
+    if sep and rest and head.lower() in _PREFIXES:
+        return _PREFIXES[head.lower()], rest.strip()
+    return None, value
 
 
 def tier_model(settings: Settings, tier: Tier) -> str:
@@ -38,9 +54,12 @@ def tier_model(settings: Settings, tier: Tier) -> str:
 
 
 def resolve_provider(settings: Settings, model: str | None = None) -> LLMProvider:
+    prefixed, name = split_model(model if model is not None else tier_model(settings, "fast"))
     if settings.llm_provider:
         return settings.llm_provider
-    name = (model if model is not None else tier_model(settings, "fast")).strip().lower()
+    if prefixed:
+        return prefixed
+    name = name.lower()
     for pattern, provider in _BY_NAME:
         if pattern.match(name):
             return provider
@@ -55,6 +74,7 @@ def make_chat_model(settings: Settings, tier: Tier) -> BaseChatModel:
     if not model:
         raise ValueError(f"{tier.upper()}_LLM_MODEL is not set (or set LLM_MODEL for both tiers)")
     provider = resolve_provider(settings, model)
+    model = split_model(model)[1]
     timeout = settings.agent_timeout_sec if tier == "fast" else settings.agent_inv_timeout_sec
     kwargs: dict = {"temperature": settings.llm_temperature, "timeout": timeout, "max_retries": 1}
     if settings.llm_api_key:

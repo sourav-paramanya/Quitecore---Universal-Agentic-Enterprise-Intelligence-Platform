@@ -106,3 +106,41 @@ def test_base_url_is_never_used_for_a_named_provider():
     assert type(m).__name__ == "ChatGoogleGenerativeAI" and "other-host" not in str(getattr(m, "base_url", "") or "")
     s = Settings(_env_file=None, llm_model="gpt-5-mini", llm_api_key="dummy", llm_base_url="https://other-host.invalid/v1")
     assert "other-host" not in str(make_chat_model(s, "fast").openai_api_base or "")
+
+
+# ---- "provider/model" in one setting --------------------------------------------------------------
+
+@pytest.mark.parametrize("value,provider,model", [
+    ("gemini/gemini-3.5-flash-lite", "google_genai", "gemini-3.5-flash-lite"),
+    ("google/gemini-2.5-pro", "google_genai", "gemini-2.5-pro"),
+    ("openai/gpt-5-mini", "openai", "gpt-5-mini"),
+    ("anthropic/claude-haiku-5-5", "anthropic", "claude-haiku-5-5"),
+    ("claude/claude-haiku-5-5", "anthropic", "claude-haiku-5-5"),
+    ("openai_compatible/deepseek-chat", "openai_compatible", "deepseek-chat"),
+])
+def test_provider_prefix_selects_provider_and_is_stripped(value, provider, model):
+    s = Settings(_env_file=None, llm_model=value, llm_api_key="dummy", llm_base_url="https://api.example.invalid/v1")
+    assert resolve_provider(s) == provider
+    m = make_chat_model(s, "fast")
+    name = getattr(m, "model_name", None) or getattr(m, "model", None)
+    assert str(name).removeprefix("models/") == model
+
+
+def test_unknown_prefix_stays_part_of_the_model_name():
+    s = Settings(_env_file=None, llm_model="meta-llama/llama-3.3-70b", llm_api_key="dummy",
+                 llm_base_url="https://openrouter.invalid/v1")
+    assert resolve_provider(s) == "openai_compatible"
+    assert make_chat_model(s, "fast").model_name == "meta-llama/llama-3.3-70b"
+
+
+def test_prefix_wins_over_the_model_name_but_not_over_llm_provider():
+    assert resolve_provider(Settings(_env_file=None, llm_model="openai_compatible/gpt-5-mini",
+                                     llm_base_url="https://x.invalid/v1")) == "openai_compatible"
+    assert resolve_provider(Settings(_env_file=None, llm_model="gemini/gemini-2.5-pro", llm_provider="openai_compatible",
+                                     llm_base_url="https://x.invalid/v1")) == "openai_compatible"
+
+
+def test_tier_models_accept_the_prefix_too():
+    s = Settings(_env_file=None, llm_model="gemini/gemini-3.5-flash-lite", reasoning_llm_model="gemini/gemini-2.5-pro",
+                 llm_api_key="dummy")
+    assert str(make_chat_model(s, "reasoning").model).removeprefix("models/") == "gemini-2.5-pro"

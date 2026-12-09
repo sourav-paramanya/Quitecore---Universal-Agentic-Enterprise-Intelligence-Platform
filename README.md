@@ -117,9 +117,13 @@ python -m app.ingest ingest
 python -m app
 ```
 
-Only a model name and its key are needed for the LLM: the provider follows from the name (`gemini-*` → Google,
-`claude-*` → Anthropic, `gpt-*`/`o*` → OpenAI). For another OpenAI-compatible service also set `LLM_BASE_URL`; see
-`.env.example` for every setting.
+Only `provider/model` and its key are needed for the LLM, e.g. `LLM_MODEL=gemini/gemini-3.5-flash-lite` and
+`LLM_API_KEY=...` (prefixes: `gemini`/`google`, `openai`, `anthropic`/`claude`, `openai_compatible`). The prefix may be
+left out when the name tells the provider (`gemini-*`, `claude-*`, `gpt-*`/`o*`). For another OpenAI-compatible service
+use `openai_compatible/<model>` and set `LLM_BASE_URL`; see `.env.example` for every setting.
+
+With conda, use the project's environment instead of step 1: `conda activate ./venv` (it is a conda environment), or
+create one with `conda create -n quitecore python=3.12 -y && conda activate quitecore && pip install -e ".[dev]"`.
 
 **Checks and evaluation:**
 
