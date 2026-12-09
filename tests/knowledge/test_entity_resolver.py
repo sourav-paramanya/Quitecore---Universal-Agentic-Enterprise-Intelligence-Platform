@@ -54,3 +54,65 @@ def test_single_word_of_long_name_is_a_hint(kb):
 def test_bangla_possessive_suffix_is_stripped(kb):
     hints = ids(entity_hints("তিতাসের সরবরাহ কত?", kb))
     assert ("gas_field", 14) in hints
+
+
+# ---- Phase 3: draft aliases, product groups, ambiguity groups --------------------------------
+
+from app.knowledge.entity_resolver import ambiguity_groups, resolve_product_groups  # noqa: E402
+
+
+def test_draft_alias_resolves_and_is_flagged(kb):
+    top = resolve_entities("শেভরন কত গ্যাস দিয়েছে?", kb)[0]
+    assert (top.type, top.id, top.draft) == ("organization", 30, True)
+
+
+def test_confirmed_alias_is_not_draft(kb):
+    top = resolve_entities("bibiyana field", kb)[0]
+    assert top.id == 21 and top.draft is False
+
+
+def test_draft_alias_never_beats_confirmed_name(tmp_path):
+    import json
+    import shutil
+
+    from app.knowledge.structured_kb import DEFAULT_KB_DIR, load_knowledge_base as load
+
+    d = tmp_path / "kb"
+    shutil.copytree(DEFAULT_KB_DIR, d)
+    (d / "aliases.json").write_text(json.dumps({"entities": {"organization": [{"id": 24, "aliases": ["Bibiyana"], "status": "draft"}]}}), encoding="utf-8")
+    kb2 = load(d)
+    cands = resolve_entities("Bibiyana", kb2)
+    assert (cands[0].type, cands[0].id) == ("gas_field", 21)
+    assert any((c.type, c.id, c.draft) == ("organization", 24, True) for c in cands)
+
+
+def test_diesel_group(kb):
+    groups = resolve_product_groups(entity_hints("diesel er bikri koto", kb), kb)
+    assert [(g.name, g.ids) for g in groups] == [("Diesel", [12, 19])]
+
+
+def test_kerosene_and_furnace_groups(kb):
+    names = {g.name for g in resolve_product_groups(entity_hints("kerosene and furnace oil sales", kb), kb)}
+    assert names == {"Kerosene", "Furnace Oil"}
+
+
+def test_meghna_ambiguity_group(kb):
+    groups = ambiguity_groups(entity_hints("Meghna er gotokal er production koto?", kb))
+    assert len(groups) == 1 and groups[0].span == "meghna"
+    assert {(c.type, c.id) for c in groups[0].candidates} >= {("gas_field", 9), ("organization", 25)}
+
+
+def test_titas_ambiguity_group(kb):
+    groups = ambiguity_groups(entity_hints("Titas er supply koto?", kb))
+    assert {(c.type, c.id) for g in groups for c in g.candidates} >= {("gas_field", 14), ("organization", 13)}
+
+
+def test_every_alias_entry_is_draft_and_targets_existing_entity(kb):
+    import json
+
+    from app.knowledge.structured_kb import DEFAULT_KB_DIR
+
+    data = json.loads((DEFAULT_KB_DIR / "aliases.json").read_text(encoding="utf-8"))
+    for etype, entries in data["entities"].items():
+        for entry in entries:
+            assert entry["status"] == "draft" and kb.has_entity(etype, entry["id"])

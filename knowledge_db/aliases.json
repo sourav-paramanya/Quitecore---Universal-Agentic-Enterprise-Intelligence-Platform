@@ -1,8 +1,422 @@
 {
-  "_note": "DRAFT aliases and Bangla names, written from the EMRD document, entities.json and common spellings; awaiting EMRD review. Merged additively into entities.json at load: never changes ids, names or existing aliases.",
+  "_note": "DRAFT aliases and Bangla names, written from the EMRD document (data/docs), entities.json and common Bangla/Banglish spellings; awaiting review by EMRD data owners. Merged additively into entities.json at load: never changes ids, names or existing aliases.",
   "entities": {
+    "gas_field": [
+      {
+        "id": 1,
+        "aliases": [
+          "begumgonj",
+          "begumganj field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 2,
+        "aliases": [
+          "shahbajpur",
+          "shahbazpur field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 3,
+        "aliases": [
+          "semutong",
+          "semutang field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 5,
+        "aliases": [
+          "sundolpur",
+          "sundalpur field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 6,
+        "aliases": [
+          "fenchugonj",
+          "fenchuganj field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 7,
+        "aliases": [
+          "srikoil",
+          "sreekail",
+          "srikail field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 8,
+        "aliases": [
+          "rupgonj",
+          "rupganj field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 9,
+        "aliases": [
+          "meghna field",
+          "meghna gas field",
+          "মেঘনা গ্যাসক্ষেত্র"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 11,
+        "aliases": [
+          "kamta field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 17,
+        "aliases": [
+          "roshidpur",
+          "rashidpur field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 20,
+        "aliases": [
+          "bangura field",
+          "বাঙ্গুরা গ্যাসক্ষেত্র"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 23,
+        "aliases": [
+          "jalalabad field",
+          "জালালাবাদ গ্যাসক্ষেত্র"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 24,
+        "aliases": [
+          "feni field"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 27,
+        "aliases": [
+          "bhola field",
+          "bhola north",
+          "ভোলা নর্থ"
+        ],
+        "status": "draft"
+      }
+    ],
     "organization": [
-      {"id": 30, "name_bn": "শেভরন", "aliases": ["শেভরন", "chevron bangladesh"], "status": "draft"}
+      {
+        "id": 29,
+        "name_bn": "টাল্লো",
+        "aliases": [
+          "tullow bangladesh",
+          "tullow oil",
+          "টাল্লো",
+          "টুলো"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 30,
+        "name_bn": "শেভরন",
+        "aliases": [
+          "chevron bangladesh",
+          "শেভরন",
+          "শেভরন বাংলাদেশ",
+          "sevron"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 31,
+        "name_bn": "মহেশখালী এলএনজি টার্মিনাল",
+        "aliases": [
+          "moheshkhali lng",
+          "moheshkhali floating lng terminal",
+          "excelerate",
+          "excelerate energy",
+          "মহেশখালী এলএনজি",
+          "মহেশখালী এলএনজি টার্মিনাল"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 32,
+        "name_bn": "সামিট এলএনজি টার্মিনাল",
+        "aliases": [
+          "summit lng",
+          "summit lng terminal",
+          "সামিট এলএনজি",
+          "সামিট এলএনজি টার্মিনাল"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 33,
+        "name_bn": "জ্বালানি ও খনিজ সম্পদ বিভাগ",
+        "aliases": [
+          "energy division",
+          "জ্বালানি বিভাগ",
+          "জ্বালানি ও খনিজ সম্পদ বিভাগ",
+          "jalani bibhag"
+        ],
+        "status": "draft"
+      }
+    ],
+    "oil_product": [
+      {
+        "id": 1,
+        "name_bn": "আরব লাইট ক্রুড",
+        "aliases": [
+          "arabian light crude",
+          "arab light",
+          "আরব লাইট"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 2,
+        "name_bn": "মারবান",
+        "aliases": [
+          "murban crude",
+          "মারবান ক্রুড"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 6,
+        "name_bn": "এসবিপিএস",
+        "aliases": [
+          "special boiling point solvent"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 8,
+        "name_bn": "এইচওবিসি",
+        "aliases": [
+          "এইচওবিসি"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 9,
+        "name_bn": "এমটিটি",
+        "aliases": [
+          "mineral turpentine"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 11,
+        "name_bn": "এসকেও",
+        "aliases": [
+          "এসকেও",
+          "এসকেও কেরোসিন"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 12,
+        "name_bn": "এইচএসডি",
+        "aliases": [
+          "hsd diesel",
+          "এইচএসডি",
+          "হাই স্পিড ডিজেল"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 13,
+        "name_bn": "জেবিও",
+        "aliases": [
+          "jute batching oil"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 14,
+        "name_bn": "এলডিও",
+        "aliases": [
+          "এলডিও",
+          "লাইট ডিজেল অয়েল"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 23,
+        "name_bn": "এসবিপি",
+        "aliases": [],
+        "status": "draft"
+      },
+      {
+        "id": 24,
+        "name_bn": "এলডিও (আরএফ)",
+        "aliases": [],
+        "status": "draft"
+      },
+      {
+        "id": 25,
+        "name_bn": "ফার্নেস অয়েল (আরএফ)",
+        "aliases": [
+          "ফার্নেস অয়েল (আরএফ)"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 26,
+        "name_bn": "আরসিও (এবিপি)",
+        "aliases": [],
+        "status": "draft"
+      },
+      {
+        "id": 27,
+        "name_bn": "আরসিও (ভিবি)",
+        "aliases": [],
+        "status": "draft"
+      },
+      {
+        "id": 28,
+        "name_bn": "সেমি-ন্যাফথা",
+        "aliases": [
+          "semi naphtha"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 29,
+        "name_bn": "সেমি-পেট্রোল",
+        "aliases": [
+          "semi petrol"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 31,
+        "name_bn": "মারবান ক্রুড",
+        "aliases": [
+          "murban crude oil"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 32,
+        "name_bn": "আরব লাইট ক্রুড",
+        "aliases": [
+          "arab light crude oil"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 33,
+        "name_bn": "বিটুমিনাস ক্রুড",
+        "aliases": [],
+        "status": "draft"
+      },
+      {
+        "id": 34,
+        "name_bn": "এনজিসি",
+        "aliases": [
+          "natural gas condensate"
+        ],
+        "status": "draft"
+      }
+    ],
+    "depot": [
+      {
+        "id": 1,
+        "name_bn": "প্রধান স্থাপনা",
+        "aliases": [
+          "main installation patenga",
+          "patenga main installation"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 2,
+        "name_bn": "হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর",
+        "aliases": [
+          "dhaka airport",
+          "shahjalal airport"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 19,
+        "name_bn": "শাহ আমানত আন্তর্জাতিক বিমানবন্দর",
+        "aliases": [
+          "chattogram airport",
+          "shah amanat airport"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 20,
+        "name_bn": "ওসমানী আন্তর্জাতিক বিমানবন্দর",
+        "aliases": [
+          "sylhet airport",
+          "osmani airport"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 21,
+        "name_bn": "কক্সবাজার আন্তর্জাতিক বিমানবন্দর",
+        "aliases": [
+          "cox's bazar airport"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 28,
+        "name_bn": "চিলমারী বার্জ",
+        "aliases": [
+          "chilmari"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 35,
+        "name_bn": "সাচনা বাজার বার্জ",
+        "aliases": [
+          "sachna bazar"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 56,
+        "name_bn": "মোগলাবাজার",
+        "aliases": [
+          "moglabazar"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 57,
+        "name_bn": "কুর্মিটোলা এভিয়েশন",
+        "aliases": [
+          "kurmitola"
+        ],
+        "status": "draft"
+      },
+      {
+        "id": 59,
+        "name_bn": "এলপিজিএল",
+        "aliases": [],
+        "status": "draft"
+      }
     ]
   }
 }

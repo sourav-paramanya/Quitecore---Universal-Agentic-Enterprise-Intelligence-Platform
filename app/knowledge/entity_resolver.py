@@ -24,6 +24,18 @@ class EntityCandidate(BaseModel):
     name: str
     score: float
     matched: str
+    draft: bool = False  # matched only through a draft alias (knowledge_db/aliases.json)
+
+
+class ProductGroupHint(BaseModel):
+    name: str
+    ids: list[int]
+    matched: str
+
+
+class AmbiguityGroup(BaseModel):
+    span: str
+    candidates: list[EntityCandidate]
 
 
 def _tokens(text: str) -> list[str]:
@@ -31,8 +43,9 @@ def _tokens(text: str) -> list[str]:
 
 
 @lru_cache(maxsize=4)
-def _name_index(kb_id: int, kb: KnowledgeBase) -> list[tuple[str, int | str, str, tuple[str, ...]]]:
+def _name_index(kb_id: int, kb: KnowledgeBase) -> list[tuple[str, int | str, str, tuple[str, ...], bool]]:
     suffixes = {s.casefold() for s in kb.banglish.get("name_suffixes", [])}
+    draft = {(t, i, unicodedata.normalize("NFC", a).casefold()) for t, i, a in kb.draft_aliases}
     index = []
     for etype in sorted(kb.entity_types()):
         for item in kb.entities[etype]:
@@ -42,7 +55,8 @@ def _name_index(kb_id: int, kb: KnowledgeBase) -> list[tuple[str, int | str, str
                     continue
                 toks = tuple(t for t in _tokens(str(v)) if t not in suffixes)
                 if toks:
-                    index.append((etype, item["id"], item.get("name") or str(v), toks))
+                    is_draft = (etype, item["id"], unicodedata.normalize("NFC", str(v)).casefold()) in draft
+                    index.append((etype, item["id"], item.get("name") or str(v), toks, is_draft))
     return index
 
 
@@ -70,7 +84,7 @@ def resolve_entities(text: str, kb: KnowledgeBase, *, limit: int = 10, min_score
     words = [w for t in words for w in t.split()]  # a mapped term may be several words
     words = [_strip_bn_suffix(w, kb.banglish.get("bn_suffixes", [])) for w in words]
     best: dict[tuple[str, int | str], EntityCandidate] = {}
-    for etype, eid, ename, name in _name_index(id(kb), kb):
+    for etype, eid, ename, name, is_draft in _name_index(id(kb), kb):
         n = len(name)
         for size in {1, max(1, n - 1), n, n + 1}:
             for i in range(len(words) - size + 1):
@@ -79,11 +93,39 @@ def resolve_entities(text: str, kb: KnowledgeBase, *, limit: int = 10, min_score
                     continue
                 s = _score(ngram, name, generic)
                 key = (etype, eid)
-                if s >= min_score and (key not in best or s > best[key].score):
-                    best[key] = EntityCandidate(type=etype, id=eid, name=ename, score=round(s, 1), matched=" ".join(ngram))
-    return sorted(best.values(), key=lambda c: (-c.score, c.type, str(c.id)))[:limit]
+                s = round(s, 1)
+                if s < min_score:
+                    continue
+                cur = best.get(key)
+                if cur is None or s > cur.score or (s == cur.score and cur.draft and not is_draft):
+                    best[key] = EntityCandidate(type=etype, id=eid, name=ename, score=s, matched=" ".join(ngram), draft=is_draft)
+    # equal scores: confirmed names before draft aliases
+    return sorted(best.values(), key=lambda c: (-c.score, c.draft, c.type, str(c.id)))[:limit]
 
 
 def entity_hints(text: str, kb: KnowledgeBase) -> list[EntityCandidate]:
     """Confident candidates to show the LLM up front; ambiguous ones are all kept for the LLM to judge."""
     return [c for c in resolve_entities(text, kb, limit=20) if c.score >= HINT_SCORE]
+
+
+def resolve_product_groups(candidates: list[EntityCandidate], kb: KnowledgeBase) -> list[ProductGroupHint]:
+    """Products that are reported under several ids (Diesel = HSD + Diesel, ...)."""
+    groups = kb.entities.get("product_groups", {})
+    out: list[ProductGroupHint] = []
+    for c in candidates:
+        if c.type != "oil_product":
+            continue
+        for name, ids in groups.items():
+            if c.id in ids and len(ids) > 1 and name not in {g.name for g in out}:
+                out.append(ProductGroupHint(name=name, ids=list(ids), matched=c.matched))
+    return out
+
+
+def ambiguity_groups(candidates: list[EntityCandidate]) -> list[AmbiguityGroup]:
+    """Confident candidates for different entities found on the same words of the question."""
+    by_span: dict[str, list[EntityCandidate]] = {}
+    for c in candidates:
+        if c.score >= HINT_SCORE:
+            by_span.setdefault(c.matched, []).append(c)
+    return [AmbiguityGroup(span=span, candidates=cs) for span, cs in by_span.items()
+            if len({(c.type, c.id) for c in cs}) > 1]
