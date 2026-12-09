@@ -141,3 +141,12 @@ def test_sql_not_run_after_deadline(make_assistant):
                            ai(submit(3, "Padma sold 100 MT."))], agent_timeout_sec=0)
     r = a.ask("c1", "Sales?", as_of=AS_OF)
     assert not any(e.execution_status == "success" for e in r.evidence.values() if e.source_type == "sql")
+
+
+def test_interpreted_query_logged(make_assistant, caplog):
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)),
+                           ai(submit(2, "Padma sold 100 MT.", interpreted_query="Total oil sales of Padma Oil (org 23)"))])
+    with caplog.at_level(logging.INFO, logger="quitecore.assistant"):
+        r = a.ask("c1", "Sales?", as_of=AS_OF)
+    assert r.answer.interpreted_query == "Total oil sales of Padma Oil (org 23)"
+    assert "Total oil sales of Padma Oil" in caplog.text

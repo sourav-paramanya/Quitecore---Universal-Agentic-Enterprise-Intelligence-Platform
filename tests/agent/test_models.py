@@ -46,3 +46,8 @@ def test_budget_exhausted_reasons():
 def test_budget_sql_flag():
     b = Budget(max_turns=2, max_sql=1, deadline=100.0, max_input_tokens=1000, sql_calls=1)
     assert b.sql_exhausted() and b.exhausted(0.0) is None
+
+
+def test_interpreted_query_default_empty():
+    a = FinalAnswer(route="rag", execution_mode=None, status="supported", language="en", answer_text="x")
+    assert a.interpreted_query == ""

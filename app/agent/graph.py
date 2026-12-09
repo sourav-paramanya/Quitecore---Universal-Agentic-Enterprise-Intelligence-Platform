@@ -123,7 +123,8 @@ class Assistant:
                                latency_ms=int((time.monotonic() - started) * 1000), llm_calls=ctx.budget.turns)
         emit("final_answer", {"answer": answer.model_dump(), "usage": usage, "latency_ms": reply.latency_ms})
         log.info("ask %s", json.dumps({
-            "conversation_id": conversation_id, "query": message, "status": answer.status, "route": answer.route,
+            "conversation_id": conversation_id, "query": message, "interpreted_query": answer.interpreted_query,
+            "status": answer.status, "route": answer.route,
             "tools": [m.get("name") for m in self._tool_log(out)], "sql": [e.content.get("sql") for e in ctx.evidence.values()
                                                                           if e.source_type == "sql"],
             "rows": {k: r.row_count for k, r in ctx.results.items()}, "llm_calls": ctx.budget.turns,

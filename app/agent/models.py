@@ -82,6 +82,7 @@ class FinalAnswer(_Model):
     blocks: list[UIBlock] = []
     evidence_refs: list[str] = []
     limitations: list[str] = []
+    interpreted_query: str = ""  # the question as understood (English, resolved entities/metric/period)
 
 
 class Budget(_Model):

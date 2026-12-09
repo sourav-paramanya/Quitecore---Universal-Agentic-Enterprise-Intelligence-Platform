@@ -56,6 +56,12 @@ Finishing:
   investigation (open-ended why/what-drove analysis), null for rag/out_of_scope;
   status: supported | partial | not_found | ambiguous; language: bn | en; entities (ids from tools);
   answer_text (Markdown); blocks; evidence_refs (every evidence id you used); limitations.
+- interpreted_query: the question as you understood it, in English, naming the resolved entities, metric and
+  period (e.g. "Total oil sales of Padma Oil (org 23) on 2026-10-11"). Never change the user's question itself.
+- Glossary terms that are also figures ({figures}): when asked on their own ("gas supply koto", "what is the gas
+  supply") the user wants the number, not the definition; query the data.
+- Understanding hints in the user's message are candidates computed by code; use them when they fit, ignore them
+  when they do not, and use resolve_entities / find_metric / resolve_period to check.
 - Blocks: metric_card for a single headline figure, table for two or more rows, chart (bar/line) for a time series of
   three or more points, citations for documents and glossary entries. Every block's evidence_ref must be in evidence_refs.
 
@@ -66,7 +72,8 @@ Database tables (use get_schema for details):
 
 def build_system_prompt(kb: KnowledgeBase, as_of: date) -> str:
     measures = "\n".join(f"  - {name}: {text}" for name, text in kb.schema.get("measures", {}).items())
-    return _POLICY.format(today=as_of.isoformat(), measures=measures, catalogue=table_catalogue(kb))
+    figures = ", ".join(t.get("name_en", t["id"]) for t in kb.glossary.get("terms", []) if t.get("figure")) or "none"
+    return _POLICY.format(today=as_of.isoformat(), measures=measures, catalogue=table_catalogue(kb), figures=figures)
 
 
 def build_user_turn(message: str, understanding: Understanding, history: list[Turn]) -> str:

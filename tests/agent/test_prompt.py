@@ -40,3 +40,8 @@ def test_user_turn_plain():
     from app.knowledge.understanding import Understanding
 
     assert build_user_turn("hello", Understanding(), []) == "hello"
+
+
+def test_prompt_lists_figure_terms():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    assert "figure" in p and "Natural gas supply" in p and "interpreted_query" in p

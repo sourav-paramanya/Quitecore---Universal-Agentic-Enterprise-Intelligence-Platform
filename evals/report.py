@@ -123,11 +123,13 @@ def render_markdown(report: EvalReport, summary: ReportSummary) -> str:
     lines += [f"| {k} | {v:.1%} |" for k, v in sorted(summary.check_accuracy.items())]
     lines += ["", "## Latency (s)", "", "| Mode | p50 | p95 |", "|---|---|---|"]
     lines += [f"| {k} | {summary.latency_p50[k]:.2f} | {summary.latency_p95[k]:.2f} |" for k in sorted(summary.latency_p50)]
-    lines += ["", "## Cases", "", "| Id | Lang | Question | Passed | Latency | Failed |", "|---|---|---|---|---|---|"]
+    lines += ["", "## Cases", "", "| Id | Lang | Question | Interpreted as | Passed | Latency | Failed |",
+              "|---|---|---|---|---|---|---|"]
     for s in report.scores:
         failed = s.error or ", ".join(c.name for c in s.checks if not c.passed)
+        interpreted = s.result.interpreted_query if s.result else ""
         lines.append(
-            f"| {s.case_id} | {s.language} | {_cell(s.question)} | {'yes' if s.passed else 'no'} "
+            f"| {s.case_id} | {s.language} | {_cell(s.question)} | {_cell(interpreted)} | {'yes' if s.passed else 'no'} "
             f"| {s.latency_s:.2f} | {_cell(failed)} |"
         )
     return "\n".join(lines) + "\n"

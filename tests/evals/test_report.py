@@ -75,3 +75,10 @@ def test_false_supported_counts_errors_in_denominator():
         score("b", status="not_found", error="ValueError: x", passed=False),
     ))
     assert s.false_supported_rate == 0.5
+
+
+def test_report_shows_interpreted_query():
+    s = score("a")
+    s.result.interpreted_query = "Padma Oil sales on 2026-10-11"
+    md = render_markdown(report_of(s), summarize(report_of(s)))
+    assert "Interpreted as" in md and "Padma Oil sales on 2026-10-11" in md
