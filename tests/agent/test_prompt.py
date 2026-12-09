@@ -45,3 +45,17 @@ def test_user_turn_plain():
 def test_prompt_lists_figure_terms():
     p = build_system_prompt(KB, date(2026, 10, 12))
     assert "figure" in p and "Natural gas supply" in p and "interpreted_query" in p
+
+
+def test_prompt_mentions_analyze_and_investigation():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    for op in ("trend", "contribution", "outliers", "compare", "summary"):
+        assert op in p
+    assert "start_investigation" in p and "why" in p
+
+
+def test_investigation_guide_has_sections_in_both_languages():
+    from app.agent.prompt import INVESTIGATION_GUIDE
+
+    for heading in ("Summary", "Key findings", "Supporting data", "Limitations", "সারসংক্ষেপ", "মূল পর্যবেক্ষণ", "সহায়ক তথ্য", "সীমাবদ্ধতা"):
+        assert heading in INVESTIGATION_GUIDE

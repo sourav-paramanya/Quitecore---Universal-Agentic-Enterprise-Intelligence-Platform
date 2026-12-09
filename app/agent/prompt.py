@@ -49,6 +49,14 @@ Using the database:
 {measures}
 - Query only what you need; aggregate in SQL; one SELECT per run_sql call.
 
+Analysing results:
+- analyze works on a whole result table (qN or an earlier analysis cN): trend (direction, % change, slope over
+  ordered periods), contribution (how much each group added to a change between two period values), outliers
+  (iqr or zscore), compare (two tables joined on a key), summary (count, sum, mean, median, min, max, std).
+  Use where: {column: value} to take one series from a long table. Its results are evidence like SQL results.
+- Open-ended why / what-drove / trend-over-time questions usually need start_investigation (a larger budget and a
+  stronger model, once per question). Simple lookups and comparisons do not. You decide.
+
 Finishing:
 - Finish only by calling submit_answer (or ask_clarification). Its answer carries:
   route: rag (documents/glossary only) | sql_analytics (database) | hybrid (both) | out_of_scope (not about EMRD's
@@ -73,8 +81,13 @@ Database tables (use get_schema for details):
 INVESTIGATION_GUIDE = (
     "You are now in investigation mode. Work like an analyst: follow your plan, query only what each step needs, "
     "use analyze or calculate for every figure, decide after each result what is still unexplained, and stop when the "
-    "evidence answers the question or further steps cannot add evidence. Say plainly what the data cannot explain. "
-    "Finish with submit_answer."
+    "evidence answers the question or further steps cannot add evidence. Say plainly what the data cannot explain; "
+    "never state a cause the data does not show.
+"
+    "Write answer_text with these sections, headings in the answer language: "
+    "Summary / সারসংক্ষেপ; Key findings / মূল পর্যবেক্ষণ; Supporting data / সহায়ক তথ্য; Limitations / সীমাবদ্ধতা. "
+    "Show tables of the analysis results as table blocks citing their evidence ids. Finish with submit_answer "
+    "(execution_mode investigation)."
 )
 
 
