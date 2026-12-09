@@ -92,6 +92,11 @@ Finishing:
   most about 6 parts), scatter (relationship of two numbers), histogram (distribution of one number), box (spread and
   outliers), heatmap (a value over two categories, e.g. day by company), funnel (stages falling away), bullet (actual
   against target). A user who names a chart kind gets that kind when the data fits it; say plainly when it does not.
+  Never chart one bar per row when the x labels repeat (a company named once per depot): GROUP BY in SQL to one row per
+  label, or give the splitting column as `group` (x = company, group = depot, y = [sale]) for one stacked or grouped bar
+  per company. Long category names or many categories: set horizontal. Values that mean "not recorded", unknown or other
+  are a data gap, not a category: keep them in the data (never drop or guess them), and say in the answer how large the
+  gap is.
 
 Database tables (use get_schema for details):
 {catalogue}

@@ -189,6 +189,12 @@ class BlockSpec(BaseModel):
     chart: ChartKind | None = Field(default=None, description=CHART_KINDS_DOC)
     x: str | None = Field(default=None, description="chart: the evidence column named by the chart kind (see chart)")
     y: list[str] | None = Field(default=None, description="chart: the evidence columns named by the chart kind (see chart)")
+    group: str | None = Field(default=None, description=(
+        "chart (bar, line, area, stacked_bar, stacked_area; y is then ONE value column): the category column of a LONG "
+        "table, one series per distinct value. For rows (company, depot, sale): x = company, group = depot, y = [sale] "
+        "gives one bar per company split by depot. Rows sharing x and group are summed."))
+    horizontal: bool | None = Field(default=None, description=(
+        "chart (bar, stacked_bar): draw the bars sideways. Use it when category names are long or there are many."))
     title: str | None = Field(default=None, description="chart: title")
     markdown: str | None = Field(default=None, description="text: Markdown text")
     items: list[CitationItem] | None = Field(default=None, description="citations: the sources used")

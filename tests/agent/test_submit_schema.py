@@ -82,3 +82,14 @@ def test_block_spec_offers_every_chart_kind_and_says_how_to_use_it():
     doc = BlockSpec.__doc__ + BlockSpec.model_fields["chart"].description + BlockSpec.model_fields["y"].description
     for kind in kinds:
         assert kind in doc, kind
+
+
+def test_block_spec_explains_group_and_horizontal():
+    for name in ("group", "horizontal"):
+        assert name in BlockSpec.model_fields and BlockSpec.model_fields[name].description
+    assert "long" in BlockSpec.model_fields["group"].description.lower()
+
+
+def test_prompt_tells_the_model_to_aggregate_or_group_repeated_labels():
+    from app.agent.prompt import _POLICY
+    assert "group" in _POLICY and "repeat" in _POLICY and "not recorded" in _POLICY

@@ -103,3 +103,34 @@ def test_chart_contract_violations_are_rejected_with_a_reason(block, why):
 def test_unknown_chart_kind_is_rejected():
     with pytest.raises(ValidationError):
         ui.validate_python(chart("radar", "m"))
+
+
+# ---- long-format charts (`group`) and horizontal bars ----------------------------------------------------------
+
+@pytest.mark.parametrize("kind", ["bar", "stacked_bar", "line", "area", "stacked_area"])
+def test_group_splits_a_long_table_into_series(kind):
+    c = ui.validate_python(chart(kind, "company", ["sale"], group="depot"))
+    assert c.group == "depot"
+
+
+@pytest.mark.parametrize("block,why", [
+    (chart("bar", "company", ["a", "b"], group="depot"), "one value"),   # the group column makes the series
+    (chart("pie", "label", ["v"], group="depot"), "group"),
+    (chart("heatmap", "day", ["org", "v"], group="depot"), "group"),
+    (chart("scatter", "cost", ["out"], group="depot"), "group"),
+])
+def test_group_is_only_for_cartesian_charts_with_one_value_column(block, why):
+    with pytest.raises(ValidationError, match=why):
+        ui.validate_python(block)
+
+
+@pytest.mark.parametrize("kind", ["bar", "stacked_bar"])
+def test_horizontal_bars(kind):
+    assert ui.validate_python(chart(kind, "company", ["sale"], horizontal=True)).horizontal is True
+
+
+@pytest.mark.parametrize("kind", ["line", "pie", "scatter", "area"])
+def test_horizontal_is_only_for_bars(kind):
+    x, y = ("cost", ["out"]) if kind == "scatter" else ("m", ["v"])
+    with pytest.raises(ValidationError, match="horizontal"):
+        ui.validate_python(chart(kind, x, y, horizontal=True))

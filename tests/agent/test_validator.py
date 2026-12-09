@@ -257,3 +257,9 @@ def test_chart_without_an_x_column_checks_only_its_value_columns():
     ok = answer(blocks=[{"type": "chart", "chart": "histogram", "x": "", "y": ["total"], "evidence_ref": "q1"}])
     bad = answer(blocks=[{"type": "chart", "chart": "histogram", "x": "", "y": ["volume"], "evidence_ref": "q1"}])
     assert check(ok) == [] and any("volume" in x for x in check(bad))
+
+
+def test_chart_group_column_must_exist_in_the_evidence():
+    ok = answer(blocks=[{"type": "chart", "chart": "stacked_bar", "x": "org", "y": ["total"], "group": "org", "evidence_ref": "q1"}])
+    bad = answer(blocks=[{"type": "chart", "chart": "stacked_bar", "x": "org", "y": ["total"], "group": "depot", "evidence_ref": "q1"}])
+    assert check(ok) == [] and any("depot" in x for x in check(bad))

@@ -50,12 +50,18 @@ class Chart(_Model):
     chart: ChartKind
     x: str = ""
     y: list[str]
+    group: str = ""  # a long table's category column: one series per distinct value (bar/line/area kinds, one y)
+    horizontal: bool = False  # bars drawn sideways (bar, stacked_bar): long category names stay readable
     evidence_ref: str
     title: str = ""
 
     @model_validator(mode="after")
     def _columns_fit_the_kind(self) -> "Chart":
         n, k = len(self.y), self.chart
+        if self.group and (k not in CARTESIAN or n != 1):
+            raise ValueError("group is only for bar, line, area, stacked_bar and stacked_area charts with one value column in y")
+        if self.horizontal and k not in {"bar", "stacked_bar"}:
+            raise ValueError("horizontal is only for bar and stacked_bar charts")
         if k in CARTESIAN | {"scatter"} and (not self.x or n < 1):
             raise ValueError(f"a {k} chart needs an x column and at least one y column")
         if k in {"pie", "donut", "funnel", "histogram"} and n != 1:

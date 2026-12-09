@@ -232,7 +232,7 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
             findings.append(f"block {i} cites {ref}, which is missing from evidence_refs")
         res = results.get(ref)
         if isinstance(b, (Table, Chart)) and res is not None:
-            cols = b.columns if isinstance(b, Table) else [c for c in (b.x, *b.y) if c]
+            cols = b.columns if isinstance(b, Table) else [c for c in (b.x, b.group, *b.y) if c]
             missing = [c for c in cols if c not in res.columns]
             if missing:
                 findings.append(f"block {i} uses columns {missing} that {ref} does not have (has {res.columns})")
