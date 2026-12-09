@@ -331,7 +331,11 @@ class Assistant:
                 return {"answer": None, "stop_reason": "the answer could not be validated"}
             bad = unverified_numbers(answer, ctx.evidence, ctx.results, state["question"], kb)
             cleaned = strip_unverified(answer, bad)
+            from app.agent.comparisons import comparison_findings
+
             cleaned = cleaned.model_copy(update={
+                "source_comparisons": [c for c in cleaned.source_comparisons
+                                       if not comparison_findings(c, ctx.evidence, ctx.results)],
                 "entities": [e for e in cleaned.entities if kb.has_entity(e.type, e.id)],
                 "blocks": [b for b in cleaned.blocks if getattr(b, "evidence_ref", None) in (None, *ctx.evidence)],
                 "evidence_refs": [e for e in cleaned.evidence_refs if e in ctx.evidence],
@@ -376,6 +380,14 @@ class Assistant:
 
         def finalize(state: _State) -> dict:
             ans = FinalAnswer.model_validate(state["answer"])
+            # comparisons are judged by code; disagreements are always surfaced, never decided (owner decision H1)
+            if ans.source_comparisons:
+                from app.agent.comparisons import comparison_limitation, judge
+
+                judged = [judge(c, kb) for c in ans.source_comparisons]
+                notes = [n for c in judged if (n := comparison_limitation(c, ctx.evidence, ans.language))]
+                ans = ans.model_copy(update={"source_comparisons": judged,
+                                             "limitations": [*ans.limitations, *(n for n in notes if n not in ans.limitations)]})
             # the mode is what actually happened, not the model's claim (multi is only a fallback label)
             if ctx.investigating:
                 ans = ans.model_copy(update={"execution_mode": "investigation"})

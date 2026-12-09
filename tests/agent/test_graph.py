@@ -307,3 +307,40 @@ def test_eval_numbers_exclude_calculation_log(make_assistant):
     a, _ = make_assistant([*CALC_SCRIPT, ai(submit(4, "Padma had 66.67% of sales.", refs=("c2",), execution_mode="multi"))])
     r = AssistantPipeline(a).answer("Padma share?", as_of=AS_OF)
     assert r.numbers == [66.67]
+
+
+# ---- Phase 5: source comparisons in the graph ----
+
+from app.rag.documents import Chunk  # noqa: E402
+
+DOC_PADMA = "Padma Oil sold about 120 MT on 11 October."
+
+
+def _with_doc(a):
+    a.store.replace_document("emrd.pdf", [Chunk(chunk_id="p008_c01", filename="emrd.pdf", page=8, text=DOC_PADMA)])
+    return a
+
+
+def _hybrid_submit(i, verdict=None, comparisons=True):
+    comps = [{"claim": "Padma sales on 2026-10-11", "document_ref": "d1", "document_quote": "about 120 MT", "document_values": [120],
+              "document_unit": "MT", "data_ref": "q1", "data_value": 100.0, "data_unit": "MT", "data_period": "2026-10-11",
+              **({"verdict": verdict} if verdict else {})}] if comparisons else []
+    return submit(i, "The document says about 120 MT; the data shows 100 MT.", refs=("q1", "d1"), route="hybrid",
+                  execution_mode="multi", source_comparisons=comps,
+                  blocks=[{"type": "citations", "items": [{"source": "document", "filename": "emrd.pdf", "page": 8}]}])
+
+
+def test_llm_verdict_ignored_and_difference_surfaced(make_assistant):
+    a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
+                           ai(_hybrid_submit(3, verdict="agree"))])
+    r = _with_doc(a).ask("c1", "Report vs data for Padma?", as_of=AS_OF)
+    assert r.answer.status == "supported"
+    assert r.answer.source_comparisons[0].verdict == "differ"
+    assert any(l.startswith("Sources differ: emrd.pdf p.8 gives 120 MT") for l in r.answer.limitations)
+
+
+def test_capacity_question_declares_no_comparison(make_assistant):
+    a, _ = make_assistant([ai(tc("search_documents", {"query": "Padma sold", "k": 1}, 1), tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 2)),
+                           ai(_hybrid_submit(3, comparisons=False))])
+    r = _with_doc(a).ask("c1", "Capacity and supply?", as_of=AS_OF)
+    assert r.answer.source_comparisons == [] and not any("Sources differ" in l for l in r.answer.limitations)

@@ -206,6 +206,11 @@ def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results:
         if isinstance(b, MetricCard) and not any(close(b.value, p) for p in _evidence_numbers(ref, evidence, results)):
             findings.append(f"block {i} value {b.value:g} is not in {ref}")
 
+    from app.agent.comparisons import comparison_findings
+
+    for c in answer.source_comparisons:
+        findings += comparison_findings(c, evidence, results)
+
     if answer.status == "supported":
         if not any(evidence.get(e) and evidence[e].execution_status == "success" and evidence[e].source_type in _SUPPORTING
                    for e in answer.evidence_refs):
