@@ -16,3 +16,8 @@ def test_new_settings_defaults():
     assert s.agent_max_turns == 8 and s.agent_max_sql == 6 and s.agent_timeout_sec == 60
     assert s.app_state_path == Path("data/app_state.sqlite")
     assert s.llm_provider == "openai_compatible" and s.chunk_size_chars == 1200
+
+
+def test_investigation_settings_defaults():
+    s = Settings(_env_file=None)
+    assert (s.agent_inv_max_turns, s.agent_inv_max_sql, s.agent_inv_timeout_sec, s.agent_inv_max_input_tokens, s.agent_forced_min_sec) == (14, 12, 90, 120000, 10)

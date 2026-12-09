@@ -49,3 +49,9 @@ def test_factory_sets_timeout_and_retries(provider):
     assert m.max_retries == 1
     timeout = getattr(m, "request_timeout", None) or getattr(m, "default_request_timeout", None) or getattr(m, "timeout", None)
     assert timeout == 60
+
+
+def test_reasoning_tier_uses_investigation_timeout():
+    s = settings(llm_provider="openai", agent_timeout_sec=60, agent_inv_timeout_sec=90)
+    assert make_chat_model(s, "fast").request_timeout == 60
+    assert make_chat_model(s, "reasoning").request_timeout == 90

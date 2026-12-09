@@ -27,6 +27,7 @@ dependencies = [
     "fastembed>=0.4",
     "pypdf>=5.0",
     "rapidfuzz>=3.10",
+    "pandas>=2.2",
 ]
 
 [project.optional-dependencies]

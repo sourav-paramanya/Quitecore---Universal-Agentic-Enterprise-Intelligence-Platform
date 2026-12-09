@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     agent_timeout_sec: int = 60
     agent_max_input_tokens: int = 40000
 
+    # Investigation mode (Phase 4)
+    agent_inv_max_turns: int = 14
+    agent_inv_max_sql: int = 12
+    agent_inv_timeout_sec: int = 90
+    agent_inv_max_input_tokens: int = 120000
+    agent_forced_min_sec: int = 10
+
     # Documents
     docs_source_dir: Path = Path("data/docs")
     chroma_persist_dir: Path = Path("data/chroma")
