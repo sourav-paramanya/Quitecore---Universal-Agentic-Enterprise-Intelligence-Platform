@@ -206,3 +206,67 @@ def test_cors_only_when_configured(make_client):
     r = make_client(settings_kw={"cors_origins": "http://ui.test"}).options("/chat/sync", headers=pre)
     assert r.headers["access-control-allow-origin"] == "http://ui.test"
     assert "access-control-allow-origin" not in make_client().options("/chat/sync", headers=pre).headers
+
+
+# ---- Phase 7: warm start and readiness ---------------------------------------------------------
+
+def wait_until(pred, timeout=5.0):
+    import time
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if pred():
+            return
+        time.sleep(0.02)
+    raise AssertionError("condition not reached")
+
+
+def test_ready_ok_after_warm_start(make_client):
+    with make_client(settings_kw={"fast_llm_model": "m"}) as c:  # entering runs the lifespan (warm start)
+        wait_until(lambda: c.get("/ready").json()["checks"]["assistant"] == "ok")
+        r = c.get("/ready")
+        assert r.status_code == 200 and r.json()["status"] == "ok"
+        checks = r.json()["checks"]
+        assert checks["database"] == "ok" and checks["app_state"] == "ok" and checks["llm_config"] == "ok"
+        assert checks["documents"] == "skipped"  # this test assistant has no document store
+
+
+def test_ready_503_and_no_secret_when_build_fails(make_client):
+    with make_client(fail=True, settings_kw={"fast_llm_model": "m"}) as c:
+        wait_until(lambda: c.get("/ready").json()["checks"]["assistant"].startswith("failed"))
+        r = c.get("/ready")
+        assert r.status_code == 503 and r.json()["status"] == "degraded"
+        assert r.json()["checks"]["assistant"] == "failed: RuntimeError" and "secret" not in r.text
+        assert r.json()["checks"]["database"] == "skipped"
+
+
+def test_ready_reports_missing_llm_config(make_client):
+    with make_client() as c:  # fast_llm_model is empty by default
+        wait_until(lambda: c.get("/ready").json()["checks"]["assistant"] == "ok")
+        r = c.get("/ready")
+        assert r.status_code == 503 and r.json()["checks"]["llm_config"] == "missing"
+
+
+def test_ready_needs_no_key(make_client):
+    assert make_client(key="k").get("/ready").status_code in (200, 503)
+
+
+def test_chat_after_failed_warm_start_retries_build(tmp_path):
+    calls = {"n": 0}
+    eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    with eng.begin() as conn:
+        conn.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
+        conn.execute(text("INSERT INTO oil_sale VALUES (23, 100.0)"))
+    settings = Settings(_env_file=None, app_api_key=KEY)
+
+    def factory():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("first build fails")
+        return Assistant(model=ScriptedChatModel(responses=scripted()), kb=load_knowledge_base(), engine=eng, store=None,
+                         settings=settings,
+                         checkpointer=SqliteSaver(sqlite3.connect(str(tmp_path / "r.sqlite"), check_same_thread=False)))
+
+    with TestClient(create_app(factory, settings=settings, store=ExchangeStore(tmp_path / "r-state.sqlite"))) as c:
+        wait_until(lambda: c.get("/ready").json()["checks"]["assistant"].startswith("failed"))
+        assert c.post("/chat/sync", json=BODY, headers=H).status_code == 200
+        assert c.get("/ready").json()["checks"]["assistant"] == "ok"

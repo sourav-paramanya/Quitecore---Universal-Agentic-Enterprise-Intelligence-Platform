@@ -1,4 +1,4 @@
-"""HTTP API: POST /chat (Server-Sent Events), POST /chat/sync (JSON), conversation history, usage, health.
+"""HTTP API: POST /chat (Server-Sent Events), POST /chat/sync (JSON), conversation history, usage, health, readiness.
 
 Every question is recorded once as an exchange (app-state SQLite): its history for the UI and its token usage. A
 failure to record is logged and never breaks the chat."""
@@ -8,13 +8,14 @@ import json
 import logging
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
@@ -54,9 +55,23 @@ def _sum_tokens(parts: list[dict[str, dict[str, int]]]) -> dict[str, dict[str, i
 
 def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | None = None,
                store: ExchangeStore | None = None) -> FastAPI:
-    app = FastAPI(title="Quitecore Enterprise Knowledge & Analytics Assistant")
     lock = threading.Lock()
     holder: dict[str, object] = {}
+    build = {"state": "starting"}  # assistant build: starting | ok | failed: <ErrorClass>
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # warm start: build the assistant (loads the embedding model) before the first question needs it
+        threading.Thread(target=warm, daemon=True, name="assistant-warm-start").start()
+        yield
+
+    def warm() -> None:
+        try:
+            get_assistant()
+        except Exception:
+            pass  # logged and recorded in get_assistant; the next chat retries the build
+
+    app = FastAPI(title="Quitecore Enterprise Knowledge & Analytics Assistant", lifespan=lifespan)
 
     def cfg() -> Settings:
         return settings or get_settings()
@@ -68,7 +83,13 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
     def get_assistant() -> Assistant:
         with lock:
             if "a" not in holder:
-                holder["a"] = assistant_factory()
+                try:
+                    holder["a"] = assistant_factory()
+                except Exception as err:
+                    build["state"] = f"failed: {type(err).__name__}"  # class only: messages may carry secrets
+                    log.exception("assistant build failed")
+                    raise
+                build["state"] = "ok"
             return holder["a"]  # type: ignore[return-value]
 
     def get_store() -> ExchangeStore:
@@ -113,6 +134,46 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok"}
+
+    @app.get("/ready")
+    def ready() -> JSONResponse:
+        """Readiness: every dependency really works. Open, and never shows error messages (class names only)."""
+        s, built = cfg(), holder.get("a")
+        checks: dict[str, str] = {"assistant": build["state"] if built is None else "ok"}
+
+        def check(name: str, fn: Callable[[], str]) -> None:
+            try:
+                checks[name] = fn()
+            except Exception as err:
+                checks[name] = f"failed: {type(err).__name__}"
+
+        def database() -> str:
+            with built.engine.connect() as c:  # type: ignore[union-attr]
+                c.exec_driver_sql("SELECT 1").all()
+            return "ok"
+
+        def documents() -> str:
+            if built.store is None:  # type: ignore[union-attr]
+                return "skipped"
+            n = built.store.count()  # type: ignore[union-attr]
+            return f"ok ({n} chunks)" if n else "empty"
+
+        def app_state() -> str:
+            get_store().ping()
+            return "ok"
+
+        if built is None:
+            checks["database"] = checks["documents"] = "skipped"
+        else:
+            check("database", database)
+            check("documents", documents)
+        checks["llm_config"] = "ok" if s.llm_provider and s.fast_llm_model.strip() else "missing"
+        check("app_state", app_state)
+        healthy = (checks["assistant"] == "ok" and checks["database"] == "ok" and checks["llm_config"] == "ok"
+                   and checks["app_state"] == "ok"
+                   and (checks["documents"] in ("skipped", "empty") or checks["documents"].startswith("ok")))
+        return JSONResponse({"status": "ok" if healthy else "degraded", "checks": checks},
+                            status_code=200 if healthy else 503)
 
     @app.post("/chat/sync", dependencies=[Depends(require_key)])
     def chat_sync(req: ChatRequest) -> dict:
