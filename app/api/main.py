@@ -24,6 +24,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from app.agent.graph import AskCancelled, Assistant, AssistantReply
 from app.core.config import Settings, get_settings
+from app.core.trace import Trace
 from app.store.exchanges import TIERS, Exchange, ExchangeStore, price
 
 log = logging.getLogger("quitecore.api")
@@ -94,6 +95,18 @@ def llm_config(s: Settings) -> str:
     except ValueError:
         return "missing"
     return "ok"
+
+
+def make_trace(req: "ChatRequest", exchange_id: str, s: Settings) -> Trace:
+    """The per-request trace (no-op when disabled)."""
+    return Trace(user_id=req.user_id, session_id=req.session_id, exchange_id=exchange_id,
+                 conversation_id=req.key, log_dir=s.trace_log_dir, text_chars=s.trace_text_chars,
+                 tz=s.trace_date_timezone, enabled=s.trace_enabled)
+
+
+def cost_text(s: Settings, usage_by_tier: dict) -> str:
+    cost, note = price(usage_by_tier or ZERO, s)
+    return f"{cost} {s.price_currency}" if cost is not None else (note or "price not set")
 
 
 def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | None = None,
@@ -216,12 +229,17 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
     @app.post("/chat/sync")
     def chat_sync(req: ChatRequest) -> dict:
         exchange_id, at = str(uuid.uuid4()), datetime.now(timezone.utc)
+        s = cfg()
+        trace = make_trace(req, exchange_id, s)
         try:
-            reply = get_assistant().ask(req.key, req.message, exchange_id=exchange_id)
+            reply = get_assistant().ask(req.key, req.message, exchange_id=exchange_id, trace=trace)
         except Exception:
             log.exception("chat/sync failed")
             failed(exchange_id, req, at, "error")
+            trace.end("error", latency_ms=0, llm_calls=0, usage_by_tier=ZERO, cost="-")
             raise HTTPException(status_code=500, detail=FAILURE)
+        trace.end("answered", latency_ms=reply.latency_ms, llm_calls=reply.llm_calls,
+                  usage_by_tier=reply.usage_by_tier, cost=cost_text(s, reply.usage_by_tier))
         return answered(exchange_id, req, at, reply)
 
     @app.post("/chat", response_class=EventSourceResponse,
@@ -232,6 +250,8 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
         exchange_id, at = str(uuid.uuid4()), datetime.now(timezone.utc)
+        s = cfg()
+        trace = make_trace(req, exchange_id, s)
 
         def on_event(kind: str, data: dict) -> None:
             loop.call_soon_threadsafe(queue.put_nowait, (kind, data))
@@ -244,12 +264,15 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
             # even if the client leaves afterwards.
             try:
                 reply = get_assistant().ask(req.key, req.message, on_event=on_event, cancel=cancel,
-                                            exchange_id=exchange_id)
+                                            exchange_id=exchange_id, trace=trace)
             except AskCancelled as err:
                 log.info("chat cancelled by client disconnect",
                          extra={"fields": {"exchange_id": exchange_id, "conversation_id": req.key}})
                 failed(exchange_id, req, at, "cancelled", err.usage_by_tier or None)
+                trace.end("cancelled", latency_ms=0, llm_calls=0, usage_by_tier=err.usage_by_tier or ZERO, cost="-")
                 raise
+            trace.end("answered", latency_ms=reply.latency_ms, llm_calls=reply.llm_calls,
+                      usage_by_tier=reply.usage_by_tier, cost=cost_text(s, reply.usage_by_tier))
             answered(exchange_id, req, at, reply)
 
         async def run() -> None:
@@ -260,6 +283,7 @@ def create_app(assistant_factory: Callable[[], Assistant], settings: Settings | 
             except Exception:
                 log.exception("chat failed")
                 failed(exchange_id, req, at, "error")
+                trace.end("error", latency_ms=0, llm_calls=0, usage_by_tier=ZERO, cost="-")
                 queue.put_nowait(("error", {"message": FAILURE}))
             finally:
                 queue.put_nowait(None)

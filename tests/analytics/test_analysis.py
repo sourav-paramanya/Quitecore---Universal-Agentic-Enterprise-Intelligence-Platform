@@ -1,6 +1,6 @@
 import pytest
 
-from app.analytics.analysis import AnalysisError, compare, contribution, outliers, summary_stats, trend
+from app.analytics.analysis import AnalysisError, change, compare, contribution, outliers, summary_stats, trend
 
 M = ["m", "v"]
 
@@ -12,6 +12,57 @@ def test_trend_hand_computed():
     assert s["pct_change"] == pytest.approx(50.0) and s["slope"] == pytest.approx(1.4) and s["r2"] == pytest.approx(0.7)
     assert (s["up_steps"], s["down_steps"], s["direction"]) == (2, 1, "rising")
     assert r.columns == ["m", "v", "step_change"] and r.rows[1] == ("2026-02", 12.0, 2.0)
+
+
+def test_trend_summary_names_the_first_and_last_x():
+    s = trend(M, [("2026-03", 8.0), ("2026-01", 10.0), ("2026-02", 12.0)], "m", "v").summary
+    assert (s["first_x"], s["last_x"]) == ("2026-01", "2026-03")
+
+
+def test_trend_start_and_end_limit_the_window_inclusively():
+    from datetime import date
+
+    rows = [(date(2026, m, 1), float(v)) for m, v in [(3, 112.2), (4, 142.1), (5, 140.4), (6, 152.7), (9, 110.0), (10, 85.0)]]
+    s = trend(M, rows, "m", "v", start="2026-04", end="2026-09").summary
+    assert (s["first"], s["last"], s["points"]) == (142.1, 110.0, 4)
+    assert (s["first_x"], s["last_x"]) == ("2026-04-01", "2026-09-01")
+    assert s["pct_change"] == pytest.approx((110.0 - 142.1) / 142.1 * 100)
+
+
+def test_trend_window_on_text_and_numeric_x():
+    assert trend(M, [("2026-03-15", 1.0), ("2026-04-02", 2.0), ("2026-05-30", 3.0), ("2026-06-01", 4.0), ("2026-07-01", 9.0)],
+                 "m", "v", start="2026-04", end="2026-06").summary["last"] == 4.0
+    assert trend(M, [(1, 1.0), (2, 2.0), (3, 3.0), (4, 4.0), (5, 9.0)], "m", "v", start=2, end="4").summary["first"] == 2.0
+
+
+def test_trend_window_with_too_few_points_says_so():
+    with pytest.raises(AnalysisError, match="at least 3 points"):
+        trend(M, [("2026-01", 1.0), ("2026-02", 2.0), ("2026-03", 3.0)], "m", "v", start="2026-02")
+
+
+def test_change_computes_after_minus_before_for_every_row_and_pair():
+    cols = ["org", "apr_power", "sep_power", "apr_fert", "sep_fert"]
+    rows = [("TGTDCL", 232.2, 224.8, 66.1, 75.5), ("PGCL", 112.6, 79.4, None, None)]
+    r = change(cols, rows, before=["apr_power", "apr_fert"], after=["sep_power", "sep_fert"])
+    assert r.columns == ["org", "apr_power", "sep_power", "change (apr_power→sep_power)", "pct_change (apr_power→sep_power)",
+                         "apr_fert", "sep_fert", "change (apr_fert→sep_fert)", "pct_change (apr_fert→sep_fert)"]
+    t = r.rows[0]
+    assert t[3] == pytest.approx(-7.4) and t[4] == pytest.approx(-7.4 / 232.2 * 100)
+    assert t[7] == pytest.approx(9.4)  # sign is always after - before
+    assert r.rows[1][7] is None and r.rows[1][8] is None
+    assert r.summary["direction"] == "after - before" and r.summary["rows"] == 2
+
+
+def test_change_single_columns_where_and_zero_before():
+    cols = ["org", "a", "b"]
+    r = change(cols, [("X", 0.0, 5.0), ("Y", 10.0, 5.0)], before="a", after="b", where={"org": "X"})
+    assert len(r.rows) == 1 and r.rows[0][3] == 5.0 and r.rows[0][4] is None
+    assert "before is 0" in r.summary["pct_change_reason"]
+
+
+def test_change_rejects_unpaired_columns():
+    with pytest.raises(AnalysisError, match="pair"):
+        change(["a", "b", "c"], [(1.0, 2.0, 3.0)], before=["a", "b"], after=["c"])
 
 
 def test_trend_sorts_by_x():

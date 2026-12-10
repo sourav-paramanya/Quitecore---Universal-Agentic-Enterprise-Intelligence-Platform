@@ -198,6 +198,15 @@ def test_analyze_trend_on_sql_result(series_ctx):
     assert series_ctx.evidence["c1"].source_type == "calculation" and series_ctx.evidence["c1"].content["table"] is True
 
 
+def test_analyze_change_on_wide_sql_result(series_ctx):
+    call(series_ctx, "run_sql", purpose="x", sql="SELECT org_id, "
+         "SUM(CASE WHEN month='2026-07' THEN production END) AS jul, "
+         "SUM(CASE WHEN month='2026-08' THEN production END) AS aug FROM gas_production GROUP BY org_id ORDER BY org_id")
+    r = call(series_ctx, "analyze", operation="change", evidence_id="q1", params={"before": "jul", "after": "aug"})
+    assert r["evidence_id"] == "c1" and r["summary"]["direction"] == "after - before"
+    assert [row[3] for row in r["rows"]] == [-20, 5, None]
+
+
 def test_analyze_contribution_where_filter(series_ctx):
     call(series_ctx, "run_sql", sql="SELECT org_id, month, production FROM gas_production", purpose="x")
     r = call(series_ctx, "analyze", operation="contribution", evidence_id="q1",

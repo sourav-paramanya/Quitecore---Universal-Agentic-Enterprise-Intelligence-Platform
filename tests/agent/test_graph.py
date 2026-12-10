@@ -421,10 +421,11 @@ def test_ask_takes_no_date_from_the_caller():
 
 
 def test_assistant_clock_defaults_to_the_real_today(make_assistant):
-    from datetime import date
-
-    from app.agent.graph import Assistant
-    assert inspect_default(Assistant.__init__, "today") == date.today
+    from app.agent.graph import Assistant, dhaka_today
+    a, _ = make_assistant([])
+    a.__dict__.pop("today", None)
+    assert Assistant(model=a.model, kb=a.kb, engine=a.engine, store=None, settings=a.settings,
+                     checkpointer=a.checkpointer).today is dhaka_today
 
 
 def test_yesterday_is_resolved_from_the_assistant_clock(make_assistant):

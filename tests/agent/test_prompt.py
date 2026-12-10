@@ -61,6 +61,27 @@ def test_investigation_guide_has_sections_in_both_languages():
         assert heading in INVESTIGATION_GUIDE
 
 
+def test_investigation_guide_defines_severity_onset_and_persistence():
+    from app.agent.prompt import INVESTIGATION_GUIDE
+
+    g = INVESTIGATION_GUIDE.lower()
+    for term in ("severity", "percentage", "onset", "peak", "temporary", "sustained", "latest", "line chart"):
+        assert term in g
+    assert "never stretch" in g  # later months are read separately, not folded into the window's change
+
+
+def test_prompt_says_trend_change_runs_over_its_window():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    assert "first_x" in p and "last_x" in p and "start" in p and "end" in p
+
+
+def test_analyze_tool_documents_trend_window():
+    from app.agent.tools import AnalyzeArgs
+
+    d = AnalyzeArgs.model_fields["params"].description
+    assert "start" in d and "end" in d
+
+
 def test_prompt_renders_literal_braces():
     assert "where: {column: value}" in build_system_prompt(KB, date(2026, 10, 12))
 

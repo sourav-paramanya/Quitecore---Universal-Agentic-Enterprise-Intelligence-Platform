@@ -37,7 +37,9 @@ def make_client(tmp_path):
         with eng.begin() as c:
             c.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
             c.execute(text("INSERT INTO oil_sale VALUES (23, 100.0)"))
-        settings = Settings(_env_file=None, **(settings_kw or {}))
+        kw = {"trace_enabled": False}
+        kw.update(settings_kw or {})
+        settings = Settings(_env_file=None, **kw)
 
         def factory():
             if fail:
@@ -59,6 +61,18 @@ def test_health_open(make_client):
 def test_chat_needs_no_key(make_client):
     r = make_client().post("/chat/sync", json=BODY)
     assert r.status_code == 200 and r.json()["answer"]["answer_text"] == "Padma sold 100 MT."
+
+
+def test_trace_log_written_per_date(make_client, tmp_path):
+    c = make_client(settings_kw={"trace_enabled": True, "trace_log_dir": tmp_path / "logs"})
+    r = c.post("/chat/sync", json=BODY)
+    assert r.status_code == 200
+    files = list((tmp_path / "logs").glob("*.log"))
+    assert len(files) == 1
+    text = files[0].read_text(encoding="utf-8")
+    assert "u1" in text and "c1" in text
+    assert "STEP prepare" in text and "tool.run_sql" in text and "STEP validate" in text
+    assert "REQUEST END" in text and "answered" in text
 
 
 @pytest.mark.parametrize("bad", [{"user_id": "a/b", "session_id": "s"}, {"user_id": "u", "session_id": ""},
@@ -268,7 +282,7 @@ def test_chat_after_failed_warm_start_retries_build(tmp_path):
     with eng.begin() as conn:
         conn.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
         conn.execute(text("INSERT INTO oil_sale VALUES (23, 100.0)"))
-    settings = Settings(_env_file=None)
+    settings = Settings(_env_file=None, trace_enabled=False)
 
     def factory():
         calls["n"] += 1
@@ -298,7 +312,7 @@ def _app_with(tmp_path, model, factory_gate=None):
     with eng.begin() as conn:
         conn.execute(text("CREATE TABLE oil_sale (org_id INTEGER, sale REAL)"))
         conn.execute(text("INSERT INTO oil_sale VALUES (23, 100.0)"))
-    settings = Settings(_env_file=None)
+    settings = Settings(_env_file=None, trace_enabled=False)
 
     def factory():
         if factory_gate is not None:

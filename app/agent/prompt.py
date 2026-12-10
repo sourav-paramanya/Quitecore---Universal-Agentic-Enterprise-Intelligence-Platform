@@ -53,9 +53,15 @@ Using the database:
 
 Analysing results:
 - analyze works on a whole result table (qN or an earlier analysis cN): trend (direction, % change, slope over
-  ordered periods), contribution (how much each group added to a change between two period values), outliers
+  ordered periods), change (after - before for paired columns, every row), contribution (how much each group added to a change between two period values), outliers
   (iqr or zscore), compare (two tables joined on a key), summary (count, sum, mean, median, min, max, std).
   Use where: {{column: value}} to take one series from a long table. Its results are evidence like SQL results.
+- A trend's change and pct_change run from its first_x to its last_x. When the table holds periods outside the
+  asked window (a baseline month, later months for context), set start and end to the asked window's first and last
+  periods, and label
+  every change with the periods its summary names; for a change between two other periods use calculate.
+- Changes for many rows or columns at once (each company, each sector, April against September): use analyze change
+  on one table, not one calculate per cell. Its change is always after - before: a negative change is a fall.
 - Open-ended why / what-drove / trend-over-time questions usually need start_investigation (a larger budget and a
   stronger model, once per question). Simple lookups and comparisons do not. You decide.
 
@@ -108,6 +114,18 @@ INVESTIGATION_GUIDE = (
     "use analyze or calculate for every figure, decide after each result what is still unexplained, and stop when the "
     "evidence answers the question or further steps cannot add evidence. Say plainly what the data cannot explain; "
     "never state a cause the data does not show.\n"
+    "Definitions for judging a change (unless the user defines them otherwise):\n"
+    "- Severity: rank by percentage change first, then by whether the change persists; report the absolute change "
+    "too, but a large entity is not more severe only because its absolute change is larger. State the criterion "
+    "you ranked by.\n"
+    "- Onset: the first period of the lasting move away from the level before it (for a decline, the fall from the "
+    "peak that the series does not recover from), not the first small dip that is reversed next period.\n"
+    "- Temporary or sustained: look at the latest periods with data, including any after the asked window when "
+    "available (say they are outside the window). Read those later periods from the rows; never stretch the "
+    "window's change to include them (a trend's end is the last asked period). Sustained: the series stays near or below its lower level. "
+    "Temporary: it returns close to its earlier level. A small rise that stays far below the earlier level is not a "
+    "recovery.\n"
+    "- For change over time, add a line chart of the series (one line per entity) besides the tables.\n"
     "Write answer_text with these sections, headings in the answer language: "
     "Summary / সারসংক্ষেপ; Key findings / মূল পর্যবেক্ষণ; Supporting data / সহায়ক তথ্য; Limitations / সীমাবদ্ধতা. "
     "Show tables of the analysis results as table blocks citing their evidence ids. Finish with submit_answer "

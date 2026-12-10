@@ -227,5 +227,8 @@ evals/reports/
 data/chroma/
 data/app_state.sqlite*
 
+# Per-date trace logs
+logs/
+
 # local backup of .env (holds secrets)
 .env.backup

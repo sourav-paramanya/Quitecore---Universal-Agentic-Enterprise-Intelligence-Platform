@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     cors_origins: str = ""  # comma-separated origins allowed to call the API from a browser (empty = CORS off)
 
+    # Per-date trace logs (logs/YYYY-MM-DD.log): one file per day with the step-by-step request trace.
+    trace_enabled: bool = True
+    trace_log_dir: Path = Path("logs")
+    trace_text_chars: int = 4000  # max chars kept per text field (0 = full)
+    trace_date_timezone: str = "Asia/Dhaka"
+
     # Token prices per 1M tokens, per model tier (unset = cost not computed)
     fast_price_in_per_1m: float | None = None
     fast_price_out_per_1m: float | None = None

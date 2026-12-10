@@ -45,6 +45,7 @@ class ToolContext:
     as_of: date
     budget: Budget
     on_event: Callable[[str, dict], None] | None = None
+    trace: Any = None  # app.core.trace.Trace (or a no-op); used for the per-date trace log
     started: float = 0.0
     question: str = ""
     investigating: bool = False
@@ -129,11 +130,14 @@ class GlossaryArgs(BaseModel):
 
 
 class AnalyzeArgs(BaseModel):
-    operation: str = Field(description="trend | contribution | outliers | compare | summary")
+    operation: str = Field(description="trend | change | contribution | outliers | compare | summary")
     evidence_id: str = Field(description="table to analyse: a SQL result (qN) or an earlier analysis table (cN)")
     params: dict[str, Any] = Field(
         default_factory=dict,
-        description="trend: x, y; contribution: group, period, value, before, after (period values); "
+        description="trend: x, y, optional start and end (inclusive x bounds such as \"2026-04\", \"2026-09\"; the "
+        "change runs from first_x to last_x of the window, named in its summary); change: before, after (a column "
+        "or a list of columns paired in order; gives after - before and its % for every row and pair in one step); "
+        "contribution: group, period, value, before, after (period values); "
         "outliers: column, method (iqr|zscore), threshold; compare: right_evidence_id, key, value, right_value; "
         "summary: column. All except compare accept where: {column: value} to pick one series.")
 
@@ -426,10 +430,11 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                 inputs.append(right_id)
                 res = analysis.compare(table.columns, table.rows, right.columns, right.rows, **params)
             else:
-                fn = {"trend": analysis.trend, "contribution": analysis.contribution, "outliers": analysis.outliers,
-                      "summary": analysis.summary_stats}.get(operation)
+                fn = {"trend": analysis.trend, "change": analysis.change, "contribution": analysis.contribution,
+                      "outliers": analysis.outliers, "summary": analysis.summary_stats}.get(operation)
                 if fn is None:
-                    raise analysis.AnalysisError(f"unknown operation {operation}; use trend, contribution, outliers, compare or summary")
+                    raise analysis.AnalysisError(f"unknown operation {operation}; use trend, change, contribution, "
+                                                 "outliers, compare or summary")
                 res = fn(table.columns, table.rows, **params)
         except (analysis.AnalysisError, TypeError) as err:
             return _dump({"error": f"{type(err).__name__}: {err}"})
@@ -484,8 +489,8 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         mk(tool_calc, "calculate", CalcArgs, "Do arithmetic on evidence values. Never compute numbers yourself."),
         mk(tool_search, "search_documents", SearchArgs, "Search company documents; returns passages with file and page."),
         mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
-        mk(tool_analyze, "analyze", AnalyzeArgs, "Deterministic analysis of a whole result table: trend, contribution "
-           "of groups to a change between two periods, outliers, compare two tables, summary statistics."),
+        mk(tool_analyze, "analyze", AnalyzeArgs, "Deterministic analysis of a whole result table: trend, change "
+           "(after - before for many rows and column pairs at once), contribution of groups to a change between two periods, outliers, compare two tables, summary statistics."),
         mk(tool_investigate, "start_investigation", InvestigateArgs, "Switch to investigation mode for open-ended why / "
            "what-drove / trend questions: larger budget and a stronger model. Once per question."),
         mk(tool_metric, "find_metric", TextArgs, "Which table/column/measure a business metric word refers to (draft catalogue)."),

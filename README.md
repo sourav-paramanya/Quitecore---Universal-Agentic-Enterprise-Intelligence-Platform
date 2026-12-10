@@ -164,7 +164,7 @@ can read `/usage`: run it on an internal network only.
 - `progress`: `{"message"}`, and `{"plan"}` when an investigation starts.
 - `tool`: `{"name", "summary"}` for each tool step.
 - `final_answer`: `{exchange_id, answer, usage, usage_by_tier, latency_ms, calculations, investigation_started, block_data}`.
-  - `answer` holds `status`, `route`, `execution_mode`, `language`, `answer_text` (Markdown), `blocks` (metric cards, tables, charts, citations), `source_comparisons` and `limitations`.
+  - `answer` holds `status`, `route`, `execution_mode`, `language`, `answer_text` (Markdown), `blocks` (metric cards, tables, charts, citations; chart kinds: `bar`, `line`, `area`, `stacked_bar`, `stacked_area`, `pie`, `donut`, `scatter`, `histogram`, `box`, `heatmap`, `funnel`, `bullet`; a chart names columns of the table in `block_data[evidence_ref]` through `x` and `y`, which mean different things per kind, see `BlockSpec` in `app/agent/tools.py`), `source_comparisons` and `limitations`.
   - `block_data` holds the rows behind each chart block.
 - `error`: `{"message"}`. Internal details are never sent.
 
@@ -174,6 +174,11 @@ can read `/usage`: run it on an internal network only.
 - `LOG_LEVEL`: logs are JSON lines on stdout, one `ask` line per question.
 - `FAST_PRICE_IN_PER_1M`, `FAST_PRICE_OUT_PER_1M`, `REASONING_PRICE_IN_PER_1M`, `REASONING_PRICE_OUT_PER_1M`, `PRICE_CURRENCY`: token prices per one million tokens, per model tier.
 - `APP_STATE_PATH`: the SQLite file for conversation memory and the exchange history.
+- `TRACE_ENABLED`, `TRACE_LOG_DIR`, `TRACE_TEXT_CHARS`, `TRACE_DATE_TIMEZONE`: the per-date request trace (see below).
+
+**Per-date trace logs:**
+
+Every question is traced to `logs/YYYY-MM-DD.log` (one file per day, in `TRACE_DATE_TIMEZONE`, default `Asia/Dhaka`). Each request is a block with its `user_id`, `session_id` and `exchange_id`, then one entry per step — `prepare`, every `agent.turn` (model, provider, messages, tool calls and per-call input/output tokens with the running total), every `tool.*` call (args + result), `validate`, `clarify`/`fallback`/`finalize` — and a `REQUEST END` footer with latency, per-tier token totals and cost. Text is truncated to `TRACE_TEXT_CHARS` (default 4000) and API keys/tokens/DSN passwords are redacted; credentials are never written. Set `TRACE_ENABLED=false` to turn it off.
 
 **Run with Docker:**
 

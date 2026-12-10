@@ -76,11 +76,38 @@ def _order_key(values: list[Any]):
     raise AnalysisError("x has mixed types (numbers, dates and text); cast it to one type in SQL")
 
 
-def trend(columns: list[str], rows: list[tuple], x: str, y: str, where: dict | None = None) -> AnalysisResult:
+def _x_text(v: Any) -> str:
+    return v.isoformat() if isinstance(v, (date, datetime)) else str(v)
+
+
+def _natural(s: str) -> tuple:
+    return tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in re.findall(r"\d+|\D+", s))
+
+
+def _in_window(v: Any, start: Any, end: Any) -> bool:
+    """Inclusive window on x. Numbers compare as numbers; dates and text by prefix ("2026-09" holds 2026-09-30)."""
+    def side(bound: Any, sign: int) -> bool:
+        if bound is None:
+            return True
+        if isinstance(v, (int, float, Decimal)) and not isinstance(v, bool):
+            a, b = float(v), _num(bound, "start/end")
+        else:
+            b_text = _x_text(bound)
+            a, b = _natural(_x_text(v)[:len(b_text)]), _natural(b_text)
+        return a >= b if sign > 0 else a <= b
+    return side(start, 1) and side(end, -1)
+
+
+def trend(columns: list[str], rows: list[tuple], x: str, y: str, where: dict | None = None,
+          start: Any = None, end: Any = None) -> AnalysisResult:
+    """Trend of y over ordered x; start / end (inclusive) keep only that window, so the change is over the window."""
     xi = _col(columns, x)
     pairs, dropped = _values(columns, filter_rows(columns, rows, where), y)
+    if start is not None or end is not None:
+        pairs = [p for p in pairs if _in_window(p[0][xi], start, end)]
     if len(pairs) < 3:
-        raise AnalysisError(f"trend needs at least 3 points, got {len(pairs)}")
+        window = f" between {start} and {end}" if start is not None or end is not None else ""
+        raise AnalysisError(f"trend needs at least 3 points{window}, got {len(pairs)}")
     xs = [p[0][xi] for p in pairs]
     repeated = sorted({str(x) for x in xs if xs.count(x) > 1})
     if repeated:
@@ -94,7 +121,8 @@ def trend(columns: list[str], rows: list[tuple], x: str, y: str, where: dict | N
     sxx = sum((s - mean_x) ** 2 for s in steps)
     slope = sum((s - mean_x) * (v - mean_y) for s, v in zip(steps, ys)) / sxx
     ss_tot = sum((v - mean_y) ** 2 for v in ys)
-    summary: dict[str, Any] = {"first": ys[0], "last": ys[-1], "change": ys[-1] - ys[0], "slope": slope,
+    summary: dict[str, Any] = {"first_x": _x_text(pairs[0][0][xi]), "last_x": _x_text(pairs[-1][0][xi]),
+                               "first": ys[0], "last": ys[-1], "change": ys[-1] - ys[0], "slope": slope,
                                "points": n, "dropped_nulls": dropped}
     if ss_tot == 0:
         summary["r2"], summary["r2_reason"] = None, "undefined: all values are equal"
@@ -116,6 +144,40 @@ def trend(columns: list[str], rows: list[tuple], x: str, y: str, where: dict | N
         summary["direction"] = "rising" if summary["change"] > 0 else "falling"
     table = [(r[xi], v, None if k == 0 else v - ys[k - 1]) for k, (r, v) in enumerate(pairs)]
     return AnalysisResult(columns=[x, y, "step_change"], rows=table, summary=summary)
+
+
+def change(columns: list[str], rows: list[tuple], before: str | list[str], after: str | list[str],
+           where: dict | None = None) -> AnalysisResult:
+    """Row-wise change for paired columns (before[i] → after[i]) in one step: change = after - before, always."""
+    befores = [before] if isinstance(before, str) else list(before)
+    afters = [after] if isinstance(after, str) else list(after)
+    if not befores or len(befores) != len(afters):
+        raise AnalysisError(f"before and after must pair up one to one, got {len(befores)} and {len(afters)}")
+    pairs = [(_col(columns, b), _col(columns, a), b, a) for b, a in zip(befores, afters)]
+    used = {i for bi, ai, _, _ in pairs for i in (bi, ai)}
+    labels = [i for i in range(len(columns)) if i not in used]
+    out_cols = [columns[i] for i in labels]
+    for _, _, b, a in pairs:
+        out_cols += [b, a, f"change ({b}→{a})", f"pct_change ({b}→{a})"]
+    table, zero_before = [], 0
+    for r in filter_rows(columns, rows, where):
+        row: list[Any] = [r[i] for i in labels]
+        for bi, ai, b, a in pairs:
+            vb, va = _num(r[bi], b), _num(r[ai], a)
+            delta = None if vb is None or va is None else va - vb
+            if delta is not None and vb == 0:
+                zero_before += 1
+                pct = None
+            else:
+                pct = None if delta is None else delta / abs(vb) * 100
+            row += [vb, va, delta, pct]
+        table.append(tuple(row))
+    if not table:
+        raise AnalysisError("no rows to compare")
+    summary: dict[str, Any] = {"direction": "after - before", "rows": len(table), "pairs": len(pairs)}
+    if zero_before:
+        summary["pct_change_reason"] = f"undefined where before is 0 ({zero_before} cells)"
+    return AnalysisResult(columns=out_cols, rows=table, summary=summary)
 
 
 def contribution(columns: list[str], rows: list[tuple], group: str, period: str, value: str,
