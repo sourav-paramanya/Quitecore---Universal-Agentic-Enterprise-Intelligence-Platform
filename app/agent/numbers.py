@@ -1,5 +1,8 @@
 """Read the numbers a person sees in text: Bangla or ASCII digits, Western or Indian grouping, scale words."""
 
+import math
+from decimal import Decimal
+from typing import Any
 import re
 import unicodedata
 
@@ -150,3 +153,29 @@ def extract_numbers(text: str) -> list[float]:
 
 def close(a: float, b: float, rel: float = 0.005, abs_tol: float = 0.05) -> bool:
     return abs(a - b) <= max(abs(b) * rel, abs_tol)
+
+
+def trim_float(x: float, digits: int = 6) -> float:
+    """A float as the model should see it: the integer part whole, at most `digits` significant digits overall
+    (2600.111716666667 -> 2600.11, 1234567.89 -> 1234568.0). Evidence keeps the full value."""
+    if x == 0 or not math.isfinite(x):
+        return x
+    if abs(x) >= 1:
+        whole = len(str(int(abs(x))))
+        return float(round(x)) if whole >= digits else round(x, digits - whole)
+    return round(x, digits - 1 - math.floor(math.log10(abs(x))))
+
+
+def for_model(obj: Any) -> Any:
+    """Tool output for the model with floats (and Decimals) trimmed; ints, bools, text and None unchanged."""
+    if isinstance(obj, bool) or obj is None or isinstance(obj, (int, str)):
+        return obj
+    if isinstance(obj, float):
+        return trim_float(obj)
+    if isinstance(obj, Decimal):
+        return trim_float(float(obj))
+    if isinstance(obj, dict):
+        return {k: for_model(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [for_model(v) for v in obj]
+    return obj

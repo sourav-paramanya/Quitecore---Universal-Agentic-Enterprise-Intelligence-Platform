@@ -268,3 +268,25 @@ def test_analyze_refuses_truncated_tables(series_ctx):
     series_ctx.results["q7"] = QueryResult(columns=["v"], rows=[(1.0,), (2.0,)], row_count=2, truncated=True)
     r = call(series_ctx, "analyze", operation="summary", evidence_id="q7", params={"column": "v"})
     assert "error" in r and "cut" in r["error"]
+
+
+def test_sql_output_to_model_is_trimmed_but_evidence_is_not(ctx):
+    r = call(ctx, "run_sql", sql="SELECT 2600.111716666667 AS v FROM oil_sale WHERE org_id = 23", purpose="x")
+    assert r["rows"][0][0] == 2600.11  # what the model sees
+    assert ctx.results["q1"].rows[0][0] == pytest.approx(2600.111716666667, rel=1e-12)  # evidence keeps it
+
+
+def test_calculate_accepts_a_trimmed_value_and_uses_the_full_one(ctx):
+    call(ctx, "run_sql", sql="SELECT 2600.111716666667 AS a, 100.0 AS b FROM oil_sale WHERE org_id = 23", purpose="x")
+    call(ctx, "calculate", operation="difference",
+         operands=[{"name": "a", "evidence_id": "q1", "row": 0, "column": "b"},
+                   {"name": "b", "evidence_id": "q1", "row": 0, "column": "a"}])  # c1 = 2500.111716666667
+    r = call(ctx, "calculate", operation="difference",
+             operands=[{"name": "a", "evidence_id": "c1", "value": 2500.11},
+                       {"name": "b", "evidence_id": "q1", "row": 0, "column": "b"}])
+    assert "error" not in r
+    assert ctx.evidence["c2"].content["result"] == pytest.approx(100.0 - 2500.111716666667, rel=1e-12)
+
+
+def test_get_schema_output_has_no_measures(ctx):
+    assert "measures" not in call(ctx, "get_schema", tables=["oil_sale"])

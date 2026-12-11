@@ -16,7 +16,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.models import Budget, ChartKind, CitationItem, Evidence, FinalAnswer
-from app.agent.numbers import extract_numbers
+from app.agent.numbers import close, extract_numbers, for_model
 from app.analytics import analysis
 from app.analytics.calculations import CALCULATIONS
 from app.core.config import Settings
@@ -74,7 +74,8 @@ def _jsonable(v: Any) -> Any:
 
 
 def _dump(obj: Any) -> str:
-    return json.dumps(obj, ensure_ascii=False, default=_jsonable)
+    """Tool output for the model: floats trimmed (numbers.for_model); evidence keeps full precision."""
+    return json.dumps(for_model(obj), ensure_ascii=False, default=_jsonable)
 
 
 def _norm_row(row: tuple) -> list:
@@ -238,7 +239,9 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                       "ambiguous": [x.model_dump() for x in ambiguity_groups(cands)]})
 
     def compute_schema(a: dict) -> Any:
-        return _dump(describe_tables(ctx.kb, tables=a.get("tables"), domain=a.get("domain")))
+        described = describe_tables(ctx.kb, tables=a.get("tables"), domain=a.get("domain"))
+        described.pop("measures", None)  # the system prompt carries the measure kinds
+        return _dump(described)
 
     def commit_schema(a: dict, out: Any) -> str:
         ctx.emit("tool", {"name": "get_schema", "summary": ", ".join(a.get("tables") or []) or (a.get("domain") or "")})
@@ -375,9 +378,11 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
             found = extract_numbers(json.dumps(ev.content, ensure_ascii=False))
         else:
             raise ValueError("value operands must cite document, glossary or calculation evidence")
-        if not any(abs(f - op.value) <= 1e-9 * max(1.0, abs(op.value)) for f in found):
+        # the model saw trimmed numbers: match within the validator's tolerance, compute with the evidence's own value
+        matches = [f for f in found if close(op.value, f)]
+        if not matches:
             raise ValueError(f"{op.value} does not appear in {op.evidence_id}")
-        return op.value
+        return min(matches, key=lambda f: abs(f - op.value))
 
     def tool_calc(operation: str, operands: list[Operand], params: dict[str, Any] | None = None) -> str:
         params = params or {}
