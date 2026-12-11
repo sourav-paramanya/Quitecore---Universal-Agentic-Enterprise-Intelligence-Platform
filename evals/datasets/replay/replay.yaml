@@ -1,0 +1,359 @@
+# Replay set (agent-loop trim, 2026-12-10): the demo users' questions of 2026-12-10, in session order, plus three
+# analysis questions. `history` holds the earlier user messages of the same session. Data ends 2026-10-11.
+# Expectations follow the owner's decisions: a question that lacks what it needs gets a clarification; a period after
+# the data gets not_found; a data question gets an answer whose figures match reference_sql. Judgement parts
+# (a ranking criterion, onset, persistence) are checked by hand: they pass when the criterion is named and the figures
+# match. Numbers are checked only where the measure is unambiguous.
+
+# ---- demo-user3 ---------------------------------------------------------------------------------------------------
+- id: rp-01
+  question: What was the production on 32 August 2026?
+  language: en
+  category: ambiguous
+  as_of: 2026-12-10
+  expected: {route: clarification, status: ambiguous}
+  notes: "no such date; and which production"
+
+- id: rp-02
+  question: 31 August 2026
+  language: en
+  category: ambiguous
+  as_of: 2026-12-10
+  history: ["What was the production on 32 August 2026?"]
+  expected: {route: clarification, status: ambiguous}
+  notes: "Ruling: still does not say which production (gas, condensate, coal)"
+
+- id: rp-03
+  question: বাংলাদেশের মোট গ্যাস উৎপাদন
+  language: bn
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["What was the production on 32 August 2026?", "31 August 2026"]
+  expected:
+    route: sql_analytics
+    status: supported
+    tables: [gas_production]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND report_date::date = '2026-08-31'
+    tolerance_pct: 1.0
+  notes: "period comes from the history (31 August 2026)"
+
+- id: rp-04
+  question: Compare Chevron and BAPEX production.
+  language: en
+  category: comparison
+  as_of: 2026-12-10
+  history: ["What was the production on 32 August 2026?", "31 August 2026", "বাংলাদেশের মোট গ্যাস উৎপাদন"]
+  expected:
+    route: sql_analytics
+    status: supported
+    entities: [{type: organization, id: 29}, {type: organization, id: 9}]
+  notes: "period taken from context; figures checked by hand"
+
+- id: rp-05
+  question: Show the second-highest producer's details.
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["What was the production on 32 August 2026?", "31 August 2026", "বাংলাদেশের মোট গ্যাস উৎপাদন", "Compare Chevron and BAPEX production."]
+  expected: {route: sql_analytics, status: supported}
+
+- id: rp-06
+  question: What was Bangladesh's gas production in 2050?
+  language: en
+  category: unanswerable
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: not_found}
+
+- id: rp-07
+  question: Show the monthly natural gas production trend for the last 12 months.
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: partial, tables: [gas_production]}
+  notes: "Dec 2025 - Nov 2026; data ends 2026-10-11, so partial; average vs total is the model's choice"
+
+# ---- demo-user4, session 1 ------------------------------------------------------------------------------------------
+- id: rp-08
+  question: i want to know the production of Sylhet gas field production in last month
+  language: en
+  category: unanswerable
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: not_found}
+  notes: "November 2026 is after the data"
+
+- id: rp-09
+  question: give me for october
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["i want to know the production of Sylhet gas field production in last month"]
+  expected:
+    route: sql_analytics
+    status: partial
+    entities: [{type: gas_field, id: 16}]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(d) FROM (SELECT report_date::date, SUM(production) AS d FROM p WHERE production_type = 'gas' AND gas_field_id = 16 AND report_date >= '2026-10-01' AND report_date < '2026-11-01' GROUP BY 1) x
+    tolerance_pct: 1.0
+  notes: "Ruling: October 1-11 is answered as partial (the data covers part of the month)"
+
+- id: rp-10
+  question: i want full month data in october
+  language: en
+  category: unanswerable
+  as_of: 2026-12-10
+  history: ["i want to know the production of Sylhet gas field production in last month", "give me for october"]
+  expected: {route: sql_analytics, status: not_found}
+
+- id: rp-11
+  question: give me data for the september
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["i want to know the production of Sylhet gas field production in last month", "give me for october", "i want full month data in october"]
+  expected:
+    route: sql_analytics
+    status: supported
+    entities: [{type: gas_field, id: 16}]
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(d) FROM (SELECT report_date::date, SUM(production) AS d FROM p WHERE production_type = 'gas' AND gas_field_id = 16 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1) x
+    tolerance_pct: 1.0
+
+- id: rp-12
+  question: give me full list for it
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["i want to know the production of Sylhet gas field production in last month", "give me for october", "i want full month data in october", "give me data for the september"]
+  expected:
+    route: sql_analytics
+    status: supported
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND gas_field_id = 16 AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY report_date::date ORDER BY report_date::date
+    tolerance_pct: 1.0
+  notes: "the daily list for September"
+
+- id: rp-13
+  question: all gas field list in SGFL
+  language: en
+  category: company_knowledge
+  as_of: 2026-12-10
+  expected:
+    route: sql_analytics
+    status: supported
+    must_mention: [Beanibazar, Chattak, Kailashtilla, Rashidpur, Sylhet]
+
+# ---- demo-user4, session 2 ------------------------------------------------------------------------------------------
+- id: rp-14
+  question: Give me the well wise production for the BAPEX gas production
+  language: en
+  category: ambiguous
+  as_of: 2026-12-10
+  expected: {route: clarification, status: ambiguous}
+  notes: "no period"
+
+- id: rp-15
+  question: September 2026 monthly average — production by well in MMCFD
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["Give me the well wise production for the BAPEX gas production"]
+  expected:
+    route: sql_analytics
+    status: supported
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(d) FROM (SELECT well_id, report_date::date, SUM(production) AS d FROM p WHERE production_type = 'gas' AND org_id = 9 AND well_id IS NOT NULL AND report_date >= '2026-09-01' AND report_date < '2026-10-01' GROUP BY 1, 2) x GROUP BY well_id ORDER BY well_id
+    tolerance_pct: 1.0
+    tolerance_abs: 0.01
+
+- id: rp-16
+  question: 2026-10-01 to 2026-10-11
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["Give me the well wise production for the BAPEX gas production"]
+  expected:
+    route: sql_analytics
+    status: supported
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT AVG(d) FROM (SELECT well_id, report_date::date, SUM(production) AS d FROM p WHERE production_type = 'gas' AND org_id = 9 AND well_id IS NOT NULL AND report_date >= '2026-10-01' AND report_date < '2026-10-12' GROUP BY 1, 2) x GROUP BY well_id ORDER BY well_id
+    tolerance_pct: 1.0
+    tolerance_abs: 0.01
+  notes: "Ruling: average daily rate per well over the range (a total would also be defensible; checked by hand if it fails on that alone)"
+
+- id: rp-17
+  question: Give the sales report of Padma Oil
+  language: en
+  category: ambiguous
+  as_of: 2026-12-10
+  expected: {route: clarification, status: ambiguous}
+  notes: "no period"
+
+- id: rp-18
+  question: 2026-10-11 (latest available date)
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["Give the sales report of Padma Oil"]
+  expected:
+    route: sql_analytics
+    status: supported
+    entities: [{type: organization, id: 23}]
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 23 AND report_date::date = '2026-10-11'
+    tolerance_pct: 1.0
+  notes: "the option text the assistant offered on 2026-12-10"
+
+- id: rp-19
+  question: i want only 1st day of october
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["Give the sales report of Padma Oil", "2026-10-11 (latest available date)"]
+  expected:
+    route: sql_analytics
+    status: supported
+    entities: [{type: organization, id: 23}]
+    reference_sql: |-
+      WITH s AS (SELECT * FROM oil_sale WHERE id IN (SELECT MAX(id) FROM oil_sale WHERE report_date >= '2024-07-01' GROUP BY report_date, oil_depot_id, oil_product_id, org_id))
+      SELECT SUM(sale) FROM s WHERE org_id = 23 AND report_date::date = '2026-10-01'
+    tolerance_pct: 1.0
+
+# ---- demo-user ------------------------------------------------------------------------------------------------------
+- id: rp-20
+  question: September 2026 gas production well wise
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+  notes: "many wells; average vs total is the model's choice"
+
+- id: rp-21
+  question: Not avarage give me total gas production well wise
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["September 2026 gas production well wise"]
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+
+- id: rp-22
+  question: Just eta bolo septembor e kon well koto tuku gas production korece
+  language: banglish
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["September 2026 gas production well wise", "Not avarage give me total gas production well wise"]
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+
+# ---- demo-user5 -----------------------------------------------------------------------------------------------------
+- id: rp-23
+  question: Sylhet gas field production last month
+  language: en
+  category: unanswerable
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: not_found}
+
+- id: rp-24
+  question: আমাকে গত September সেক্টর-ভিত্তিক গ্যাস ডিস্ট্রিবিউশনের একটি সামারি টেবিল দাও।
+  language: bn
+  category: direct_sql
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: supported}
+  notes: "September 2026 has data; answered not_found on 2026-12-10"
+
+- id: rp-25
+  question: ok august
+  language: banglish
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["আমাকে গত September সেক্টর-ভিত্তিক গ্যাস ডিস্ট্রিবিউশনের একটি সামারি টেবিল দাও।"]
+  expected: {route: sql_analytics, status: supported}
+
+- id: rp-26
+  question: Which month recorded the highest gas production in 2026?
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+  notes: "judgement: April by average daily rate, May by total volume; passes when the measure is named"
+
+- id: rp-27
+  question: not avarage i mean total
+  language: en
+  category: direct_sql
+  as_of: 2026-12-10
+  history: ["Which month recorded the highest gas production in 2026?"]
+  expected:
+    route: sql_analytics
+    status: supported
+    reference_sql: |-
+      WITH p AS (SELECT * FROM gas_production WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_production GROUP BY report_date, production_type, org_id, gas_cat, COALESCE(gas_field_id, 0), COALESCE(well_id, 0)))
+      SELECT SUM(production) FROM p WHERE production_type = 'gas' AND report_date >= '2026-05-01' AND report_date < '2026-06-01'
+    tolerance_pct: 1.0
+  notes: "May 2026, total volume (MMCF)"
+
+# ---- demo-user1 -----------------------------------------------------------------------------------------------------
+- id: rp-28
+  question: Identify the top five gas fields with declining production over the last six months
+  language: en
+  category: ambiguous
+  as_of: 2026-12-10
+  expected: {route: clarification, status: ambiguous}
+  notes: "Ruling: the last six months run past the data (2026-10-11); the owner accepted a clarification here"
+
+- id: rp-29
+  question: Identify the top five gas fields with declining production over the last complete six months
+  language: en
+  category: ambiguous
+  as_of: 2026-12-10
+  history: ["Identify the top five gas fields with declining production over the last six months"]
+  expected: {route: clarification, status: ambiguous}
+
+- id: rp-30
+  question: tumi oi avilabe date ar ager sisx month er e daw
+  language: banglish
+  category: investigation
+  as_of: 2026-12-10
+  history: ["Identify the top five gas fields with declining production over the last six months", "Identify the top five gas fields with declining production over the last complete six months"]
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+  notes: "Ruling: 'the latest data date and the six months before it' is specific enough to answer; judgement checked by hand"
+
+- id: rp-31
+  question: 2026-04-01 থেকে 2026-09-30
+  language: bn
+  category: investigation
+  as_of: 2026-12-10
+  history: ["Identify the top five gas fields with declining production over the last six months", "Identify the top five gas fields with declining production over the last complete six months", "tumi oi avilabe date ar ager sisx month er e daw"]
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+  notes: "judgement: criterion named; figures checked by hand against the field table in the measurements file"
+
+# ---- analysis questions -------------------------------------------------------------------------------------------
+- id: rp-32
+  question: এপ্রিল ২০২৬ থেকে সেপ্টেম্বর ২০২৬—এই ৬ মাসে বাংলাদেশের কোন গ্যাস বিতরণ কোম্পানির গ্যাস সরবরাহ সবচেয়ে বেশি কমেছে? শুধু overall decrease নয়—কোন কোন sector (Power, Fertilizer, Other) এই পতনের জন্য সবচেয়ে বেশি দায়ী, কোন মাস থেকে পতন শুরু হয়েছে, এবং এই পতন সাময়িক নাকি ধারাবাহিক—ডেটা বিশ্লেষণ করে বের করো। শেষে কোম্পানিগুলোর মধ্যে severity অনুযায়ী ranking দাও।
+  language: mixed
+  category: investigation
+  as_of: 2026-12-10
+  expected:
+    route: sql_analytics
+    status: supported
+    tables: [gas_distribution]
+    reference_sql: |-
+      WITH g AS (SELECT * FROM gas_distribution WHERE report_date >= '2024-07-01' AND id IN (SELECT MAX(id) FROM gas_distribution GROUP BY report_date, org_id, sector_id)),
+      d AS (SELECT org_id, date_trunc('month', report_date) AS m, report_date::date AS day, SUM(supply) AS v FROM g WHERE report_date >= '2026-04-01' AND report_date < '2026-10-01' GROUP BY 1, 2, 3)
+      SELECT AVG(v) FROM d WHERE org_id IN (13, 16, 18) AND m IN ('2026-04-01', '2026-09-01') GROUP BY org_id, m ORDER BY org_id, m
+    tolerance_pct: 1.0
+  notes: "TGTDCL 1525.40 -> 1287.73, PGCL 142.07 -> 109.99, SGCL 104.69 -> 74.01; judgement (ranking, onset, persistence) by hand"
+
+- id: rp-33
+  question: Identify the top five gas fields with declining production over the 2026-04-01 to 2026-09-30
+  language: en
+  category: investigation
+  as_of: 2026-12-10
+  expected: {route: sql_analytics, status: supported, tables: [gas_production]}
+  notes: "judgement: by % Fenchuganj, Sylhet, Begumganj, Bibiyana, Bangura; by MMCFD Bibiyana first; criterion must be named"
