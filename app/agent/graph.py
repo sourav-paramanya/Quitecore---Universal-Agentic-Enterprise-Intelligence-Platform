@@ -29,7 +29,7 @@ from app.knowledge.coverage import render_coverage
 from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import PARALLEL_TOOLS, TERMINAL_TOOLS, ToolContext, build_tools
 from app.agent.validator import (
-    strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer, with_required_citations,
+    autofix, strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer, with_required_citations,
 )
 from app.core.config import Settings
 from app.knowledge.understanding import understand
@@ -593,6 +593,7 @@ class Assistant:
             except ValidationError as err:
                 answer, findings = None, [f"the answer does not match the schema: {str(err)[:800]}"]
             else:
+                answer = autofix(answer, ctx.evidence, kb)  # one-fix problems: no repair call for them
                 findings = validate_answer(answer, ctx.evidence, ctx.results, kb, state["question"])
             if not findings:
                 ctx.trace.step("validate", output={"findings": [], "status": answer.status})

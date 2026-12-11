@@ -263,3 +263,32 @@ def test_chart_group_column_must_exist_in_the_evidence():
     ok = answer(blocks=[{"type": "chart", "chart": "stacked_bar", "x": "org", "y": ["total"], "group": "org", "evidence_ref": "q1"}])
     bad = answer(blocks=[{"type": "chart", "chart": "stacked_bar", "x": "org", "y": ["total"], "group": "depot", "evidence_ref": "q1"}])
     assert check(ok) == [] and any("depot" in x for x in check(bad))
+
+
+TABLE_Q1 = {"type": "table", "columns": ["org", "total"], "rows": [["POPLC", 10439.0]], "evidence_ref": "q1"}
+
+
+def test_autofix_adds_block_refs_and_drops_unknown_refs_and_entities():
+    from app.agent.validator import autofix
+
+    a = answer(blocks=[TABLE_Q1], evidence_refs=["q9"], entities=[{"type": "organization", "id": 999999}])
+    fixed = autofix(a, EVIDENCE, KB)
+    assert fixed.evidence_refs == ["q1"] and fixed.entities == []
+    assert check(fixed) == []  # nothing left for the model to repair
+
+
+def test_autofix_keeps_order_and_known_entities():
+    from app.agent.validator import autofix
+
+    a = answer(blocks=[TABLE_Q1], evidence_refs=["c1"])
+    fixed = autofix(a, EVIDENCE, KB)
+    assert fixed.evidence_refs == ["c1", "q1"] and [e.id for e in fixed.entities] == [23]
+
+
+def test_autofix_leaves_content_problems_for_the_model():
+    from app.agent.validator import autofix
+
+    bad_block = {"type": "table", "columns": ["total"], "rows": [[1.0]], "evidence_ref": "q7"}
+    a = answer(answer_text="গতকাল পদ্মা অয়েলের মোট বিক্রি 12,345 MT।", blocks=[bad_block])
+    findings = check(autofix(a, EVIDENCE, KB))
+    assert any("q7" in f for f in findings) and any("not in any referenced evidence" in f for f in findings)

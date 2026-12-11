@@ -207,6 +207,21 @@ def with_required_citations(answer: FinalAnswer, evidence: dict[str, Evidence]) 
     return answer.model_copy(update={"blocks": [*answer.blocks, Citations(type="citations", items=unique)]})
 
 
+def autofix(answer: FinalAnswer, evidence: dict[str, Evidence], kb: KnowledgeBase) -> FinalAnswer:
+    """Fix, in code, the problems that have exactly one correct fix and change nothing the user sees, so they cost no
+    repair call: a block's existing evidence id missing from evidence_refs is added; evidence_refs naming evidence that
+    does not exist are dropped; entities not in the KB are dropped. Everything else is left for validate_answer."""
+    refs = [e for e in answer.evidence_refs if e in evidence]
+    for b in answer.blocks:
+        ref = getattr(b, "evidence_ref", None)
+        if ref in evidence and ref not in refs:
+            refs.append(ref)
+    entities = [e for e in answer.entities if kb.has_entity(e.type, e.id)]
+    if refs == answer.evidence_refs and len(entities) == len(answer.entities):
+        return answer
+    return answer.model_copy(update={"evidence_refs": refs, "entities": entities})
+
+
 def validate_answer(answer: FinalAnswer, evidence: dict[str, Evidence], results: dict[str, QueryResult],
                     kb: KnowledgeBase, question: str) -> list[str]:
     findings: list[str] = []

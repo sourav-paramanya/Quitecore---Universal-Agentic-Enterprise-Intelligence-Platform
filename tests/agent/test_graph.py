@@ -510,3 +510,11 @@ def test_ask_log_line_has_fields_and_no_row_values(make_assistant, caplog):
     assert {"execution_mode", "documents", "analysis", "repair_used", "stop_reason", "halt", "usage_by_tier",
             "language", "llm_calls", "latency_ms", "status", "route", "tools"} <= f.keys()
     assert "100" not in json.dumps(f["rows"])  # counts only, never row values
+
+
+def test_missing_block_ref_needs_no_repair(make_assistant):
+    table = {"type": "table", "columns": ["total"], "rows": [[100.0]], "evidence_ref": "q1"}
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)),
+                           ai(submit(2, "Padma sold 100 MT.", refs=(), blocks=[table]))])
+    r = a.ask("c1", "How much did Padma sell?")
+    assert r.llm_calls == 2 and r.answer.evidence_refs == ["q1"]
