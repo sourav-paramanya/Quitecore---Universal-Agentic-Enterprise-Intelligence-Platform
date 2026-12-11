@@ -28,6 +28,17 @@ def test_trace_writes_per_date_file_with_header_and_steps(tmp_path):
     assert "input=10 output=2" in text
 
 
+def test_llm_step_shows_cached_input_tokens(tmp_path):
+    t = Trace(user_id="u", session_id="s", exchange_id="e", log_dir=tmp_path, enabled=True)
+    t.llm(1, tier="fast", provider="openai", model="gpt", messages=[], reply=object(),
+          usage={"input_tokens": 100, "output_tokens": 10, "input_token_details": {"cache_read": 60}},
+          cumulative={"input_tokens": 100, "output_tokens": 10})
+    t.llm(2, tier="fast", provider="openai", model="gpt", messages=[], reply=object(),
+          usage={"input_tokens": 100, "output_tokens": 10}, cumulative={"input_tokens": 200, "output_tokens": 20})
+    text = list(tmp_path.glob("*.log"))[0].read_text(encoding="utf-8")
+    assert "total=110 cached=60" in text and "total=110 cached=0" in text
+
+
 def test_disabled_trace_writes_nothing(tmp_path):
     t = Trace(user_id="u", session_id="s", exchange_id="e", log_dir=tmp_path, enabled=False)
     t.start("x")

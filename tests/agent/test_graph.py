@@ -35,6 +35,21 @@ def test_simple_sql_question_two_llm_calls(make_assistant):
     assert model.bound_tools[-1] == "submit_answer"
 
 
+def test_cached_input_tokens_are_counted(make_assistant):
+    from langchain_core.messages import AIMessage
+    first = AIMessage(content="", tool_calls=[tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)],
+                      usage_metadata={"input_tokens": 100, "output_tokens": 10, "total_tokens": 110,
+                                      "input_token_details": {"cache_read": 60}})
+    a, _ = make_assistant([first, ai(submit(2, "Padma sold 100 MT."))])
+    r = a.ask("c1", "How much did Padma sell?")
+    assert r.usage["cache_read_tokens"] == 60 and r.usage["input_tokens"] == 200
+
+
+def test_cached_tokens_default_to_zero(make_assistant):
+    a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))])
+    assert a.ask("c1", "How much did Padma sell?").usage["cache_read_tokens"] == 0
+
+
 def test_clarification_is_terminal(make_assistant):
     a, _ = make_assistant([ai(tc("ask_clarification", {"question": "Which company?", "options": ["Padma", "Jamuna"]}, 1))])
     r = a.ask("c1", "What were the sales?")

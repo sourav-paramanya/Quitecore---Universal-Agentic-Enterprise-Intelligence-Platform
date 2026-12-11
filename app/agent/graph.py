@@ -363,7 +363,7 @@ class Assistant:
             budget=Budget(max_turns=s.agent_max_turns, max_sql=s.agent_max_sql,
                           deadline=started + s.agent_timeout_sec, max_input_tokens=s.agent_max_input_tokens),
         )
-        usage = {"input_tokens": 0, "output_tokens": 0}
+        usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0}
         by_tier = {t: {"input_tokens": 0, "output_tokens": 0} for t in ("fast", "reasoning")}
         language = _answer_language(message, self.kb)
         trace.start(message, language, budget={"turns": s.agent_max_turns, "sql": s.agent_max_sql,
@@ -532,6 +532,9 @@ class Assistant:
             ctx.budget.input_tokens += int(meta.get("input_tokens", 0))
             usage["input_tokens"] += int(meta.get("input_tokens", 0))
             usage["output_tokens"] += int(meta.get("output_tokens", 0))
+            # input tokens the provider served from its prompt cache (0 when it reports none)
+            usage["cache_read_tokens"] = usage.get("cache_read_tokens", 0) + int(
+                (meta.get("input_token_details") or {}).get("cache_read", 0) or 0)
             # the tier of the model object actually called: one shared model means every token is "fast"
             tier = by_tier["reasoning" if model is self.reasoning_model and model is not self.model else "fast"]
             tier["input_tokens"] += int(meta.get("input_tokens", 0))

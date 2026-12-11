@@ -165,9 +165,10 @@ class Trace:
         out = self._summarize_reply(reply)
         inp_t, out_t = int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
         total = int(usage.get("total_tokens", 0) or (inp_t + out_t))
+        cached = int((usage.get("input_token_details") or {}).get("cache_read", 0) or 0)
         cum = f"in={cumulative.get('input_tokens', 0)} out={cumulative.get('output_tokens', 0)}"
         self.step(f"agent.turn {turn}", input=inp, output=out, meta=meta,
-                  tokens=f"input={inp_t} output={out_t} total={total} | cumulative {cum}")
+                  tokens=f"input={inp_t} output={out_t} total={total} cached={cached} | cumulative {cum}")
 
     def tool(self, name: str, *, args: object, output: object, duration_ms: int | None = None,
              parallel: bool = False) -> None:
