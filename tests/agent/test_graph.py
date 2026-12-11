@@ -119,7 +119,7 @@ def test_events_emitted_in_order(make_assistant):
 def test_reply_reports_tokens_and_latency(make_assistant):
     a, _ = make_assistant([ai(tc("run_sql", {"sql": SQL_23, "purpose": "x"}, 1)), ai(submit(2, "Padma sold 100 MT."))])
     r = a.ask("c1", "Sales?")
-    assert r.usage == {"input_tokens": 200, "output_tokens": 20}
+    assert r.usage == {"input_tokens": 200, "output_tokens": 20, "cache_read_tokens": 0}
     assert r.latency_ms >= 0
 
 
@@ -463,7 +463,7 @@ def test_tokens_are_counted_per_tier(make_assistant):
     r = a.ask("c1", "Why?")
     assert r.usage_by_tier == {"fast": {"input_tokens": 10, "output_tokens": 1},
                                "reasoning": {"input_tokens": 100, "output_tokens": 5}}
-    assert r.usage == {"input_tokens": 110, "output_tokens": 6}
+    assert r.usage == {"input_tokens": 110, "output_tokens": 6, "cache_read_tokens": 0}
 
 
 def test_same_model_means_all_tokens_are_fast(make_assistant):
