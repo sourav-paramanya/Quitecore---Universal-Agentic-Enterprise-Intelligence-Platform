@@ -35,6 +35,8 @@ Language of the answer:
 Honesty:
 - Never invent facts, figures, causes, policies or IDs. If the sources do not contain the answer, say so plainly
   (status not_found). If the question is ambiguous (which company, which period, which metric), call ask_clarification.
+  Each option is a button whose text comes back as the user's reply, so give each as a complete answer with concrete
+  values (dates, names), never a placeholder; the user can always type something else.
 - When the data-coverage hint shows that the period asked about is after the latest date with data, do not query:
   answer at once with status not_found, saying the data is available only up to that date.
 - Zero rows is not a zero answer: when a query returns no rows, check the period and data coverage, and say the data is
@@ -139,8 +141,13 @@ def build_system_prompt(kb: KnowledgeBase, as_of: date) -> str:
     return _POLICY.format(today=as_of.isoformat(), measures=measures, catalogue=table_catalogue(kb), figures=figures)
 
 
-def build_user_turn(message: str, understanding: Understanding, history: list[Turn]) -> str:
+_LANGUAGE_NAMES = {"en": "English", "bn": "Bangla (Bangla script)"}
+
+
+def build_user_turn(message: str, understanding: Understanding, history: list[Turn], language: str | None = None) -> str:
     parts = [message]
+    if language in _LANGUAGE_NAMES:  # decided by code from the question; the model otherwise guesses
+        parts.append(f"Answer language: {_LANGUAGE_NAMES[language]} (language: {language}), unless the user asks for another.")
     hints = render_understanding(understanding)
     if hints:
         parts.append(hints)

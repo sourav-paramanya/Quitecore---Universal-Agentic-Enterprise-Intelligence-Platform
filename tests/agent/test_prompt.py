@@ -82,6 +82,28 @@ def test_analyze_tool_documents_trend_window():
     assert "start" in d and "end" in d
 
 
+def test_prompt_warns_against_averaging_rate_rows_across_groups():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    assert "first SUM" in p and "divides" in p
+
+
+def test_clarification_options_must_be_complete_answers():
+    from app.agent.tools import ClarifyArgs
+
+    d = ClarifyArgs.model_fields["options"].description or ""
+    assert "sent back" in d and "placeholder" in d
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    assert "complete answer" in p
+
+
+def test_user_turn_states_the_answer_language():
+    from app.knowledge.understanding import Understanding
+
+    assert "Answer language: English" in build_user_turn("BAPEX well wise production", Understanding(), [], language="en")
+    assert "Answer language: Bangla" in build_user_turn("gas koto", Understanding(), [], language="bn")
+    assert "Answer language" not in build_user_turn("x", Understanding(), [])
+
+
 def test_prompt_renders_literal_braces():
     assert "where: {column: value}" in build_system_prompt(KB, date(2026, 10, 12))
 

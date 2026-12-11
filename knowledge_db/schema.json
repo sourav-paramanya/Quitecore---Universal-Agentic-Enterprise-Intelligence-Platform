@@ -1376,7 +1376,7 @@
     }
   ],
   "measures": {
-    "rate": "A daily flow rate (e.g. MMCFD). Over a period: SUM the rows of each day, then AVG across the days. Never report a sum of daily rates in the rate's unit.",
+    "rate": "A daily flow rate (e.g. MMCFD). Over a period: SUM the rows of each day, then AVG across the days. Never report a sum of daily rates in the rate's unit. A total over several rows per day (a company's total over its sectors or fields) must first SUM those rows per day in a subquery, then AVG the daily totals: AVG over the raw rows divides the total by the number of rows per day.",
     "quantity": "An amount per day (e.g. MT, BBL). Over a period: SUM.",
     "level": "A snapshot on that day (e.g. closing stock). Over a period: the value on the last reported day. Never SUM or AVG a level across days."
   }

@@ -153,7 +153,11 @@ class TextArgs(BaseModel):
 
 class ClarifyArgs(BaseModel):
     question: str = Field(description="the clarification question, in the user's answer language")
-    options: list[str] = Field(default_factory=list)
+    options: list[str] = Field(
+        default_factory=list,
+        description="choices shown as buttons; the one clicked is sent back word for word as the user's next message, "
+        "so each must be a complete answer (e.g. \"2026-10-01 to 2026-10-11\", \"September 2026\"), never a "
+        "placeholder, a format hint or an example (\"Date range\", \"YYYY-MM-DD\", \"Another date\")")
 
 
 CHART_KINDS_DOC = (
@@ -188,7 +192,9 @@ class BlockSpec(BaseModel):
     value: float | None = Field(default=None, description="metric_card: the number, exactly as in the evidence")
     unit: str | None = Field(default=None, description="metric_card: unit, e.g. MT, MMCFD")
     period: str | None = Field(default=None, description="metric_card: the period the value covers")
-    columns: list[str] | None = Field(default=None, description="table: column names")
+    columns: list[str] | None = Field(default=None, description=(
+        "table: exactly the evidence table's column names (a subset, any order). For readable headers, alias the "
+        "columns in SQL (AS \"Sales (MT)\"); a renamed column is rejected."))
     rows: list[list[str | float | None]] | None = Field(default=None, description="table: rows of cell values")
     chart: ChartKind | None = Field(default=None, description=CHART_KINDS_DOC)
     x: str | None = Field(default=None, description="chart: the evidence column named by the chart kind (see chart)")

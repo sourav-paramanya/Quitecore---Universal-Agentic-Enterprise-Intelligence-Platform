@@ -23,7 +23,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 
-from app.agent.models import Budget, CalculationEntry, Evidence, FinalAnswer, Table
+from app.agent.models import (Budget, CalculationEntry, Chart, Citations, Evidence, FinalAnswer, MetricCard, Table,
+                              TextBlock)
 from app.knowledge.coverage import render_coverage
 from app.agent.prompt import INVESTIGATION_GUIDE, MAX_HISTORY, Turn, build_system_prompt, build_user_turn
 from app.agent.tools import PARALLEL_TOOLS, TERMINAL_TOOLS, ToolContext, build_tools
@@ -139,11 +140,20 @@ def run_batch(calls: list[dict], ctx: ToolContext, by_name: dict) -> list[str]:
 
 def _without_null_block_fields(answer: Any) -> Any:
     """The flat block schema (tools.BlockSpec) lets a model send every field; drop the unset (null) ones so the
-    strict per-type block models validate what was actually meant."""
+    strict per-type block models validate what was actually meant. Fields the block's type does not have (an
+    evidence_ref on a text block) are dropped too: they carry nothing that type can show."""
     if isinstance(answer, dict) and isinstance(answer.get("blocks"), list):
-        blocks = [{k: v for k, v in b.items() if v is not None} if isinstance(b, dict) else b for b in answer["blocks"]]
-        return {**answer, "blocks": blocks}
+        def clean(b: Any) -> Any:
+            if not isinstance(b, dict):
+                return b
+            own = _BLOCK_FIELDS.get(b.get("type"))
+            return {k: v for k, v in b.items() if v is not None and (own is None or k in own)}
+        return {**answer, "blocks": [clean(b) for b in answer["blocks"]]}
     return answer
+
+
+_BLOCK_FIELDS = {m.model_fields["type"].annotation.__args__[0]: set(m.model_fields)
+                 for m in (MetricCard, Table, Chart, TextBlock, Citations)}
 
 
 DHAKA = ZoneInfo("Asia/Dhaka")
@@ -296,7 +306,8 @@ class _State(TypedDict, total=False):
 def _answer_language(question: str, kb: KnowledgeBase) -> str:
     if _BN.search(question):
         return "bn"
-    terms = {t.casefold() for t in kb.banglish.get("terms", {})}
+    # A term spelled like its English meaning ("gas", "supply", "petrol") is English too: it says nothing about Banglish.
+    terms = {k.casefold() for k, v in kb.banglish.get("terms", {}).items() if k.casefold() != str(v).casefold()}
     words = set(re.findall(r"[a-z]+", question.casefold()))
     return "bn" if words & terms else "en"
 
@@ -426,7 +437,7 @@ class Assistant:
             started_at = time.monotonic()
             turns = [Turn.model_validate(t) for t in state.get("turns", [])]
             bundle = understand(state["question"], kb, as_of, history=[t.user for t in turns])
-            user = build_user_turn(state["question"], bundle, turns)
+            user = build_user_turn(state["question"], bundle, turns, language=language)
             latest = self._latest_dates([m.table for m in bundle.metrics])
             coverage = render_coverage(latest)
             if coverage:

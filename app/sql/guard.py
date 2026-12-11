@@ -31,12 +31,24 @@ def _function_names(stmt: exp.Expression) -> list[str]:
     return names
 
 
+def _parse_problem(sql: str, err: sqlglot.errors.ParseError) -> str:
+    """One line naming the token and quoting its line (callers keep only the first line of an error)."""
+    first = (err.errors or [{}])[0]
+    line, token = first.get("line"), (first.get("highlight") or "").strip()
+    lines = sql.splitlines()
+    if not line or not 1 <= line <= len(lines):
+        return "SQL does not parse: " + str(err).splitlines()[0]
+    near = f" near '{token}'" if token else ""
+    return (f"SQL does not parse: {first.get('description', 'syntax error')}{near} at line {line}: "
+            f"{lines[line - 1].strip()}")
+
+
 def select_sql_problem(sql: str, known_tables: frozenset[str] | None = None) -> str | None:
     """Return why `sql` is not a single read-only SELECT over known tables, or None if it is."""
     try:
         statements = [s for s in sqlglot.parse(sql, read="postgres") if s is not None]
     except sqlglot.errors.ParseError as err:
-        return f"SQL does not parse: {err}"
+        return _parse_problem(sql, err)
     if len(statements) != 1:
         return f"expected exactly one statement, found {len(statements)}"
     stmt = statements[0]
