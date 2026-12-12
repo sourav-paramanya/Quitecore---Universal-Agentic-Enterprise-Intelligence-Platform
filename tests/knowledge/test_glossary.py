@@ -20,3 +20,17 @@ def test_figure_flag():
 
 def test_unknown_term():
     assert lookup_glossary(kb, "blockchain") is None
+
+
+def test_term_inside_a_longer_phrase_is_found():
+    # the model asks for "IOC gas"; the glossary term is "IOC"
+    assert lookup_glossary(kb, "IOC gas").id == "ioc"
+
+
+def test_longest_term_inside_the_phrase_wins():
+    # holds the keys "domestic" and "domestic gas": the longer one is the better match
+    assert lookup_glossary(kb, "what is domestic gas").id == "domestic_gas"
+
+
+def test_a_term_must_match_whole_words():
+    assert lookup_glossary(kb, "biocide") is None  # contains "ioc" but not as a word
