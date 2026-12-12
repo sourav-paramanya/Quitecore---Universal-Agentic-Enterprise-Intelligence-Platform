@@ -16,7 +16,7 @@ from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.models import Budget, ChartKind, CitationItem, Evidence, FinalAnswer
-from app.agent.numbers import close, extract_numbers, for_model
+from app.agent.numbers import extract_numbers, for_model, trim_float
 from app.analytics import analysis
 from app.analytics.calculations import CALCULATIONS
 from app.core.config import Settings
@@ -311,7 +311,7 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         ctx.evidence[gid] = Evidence(source_type="knowledge_db", source_id=gid, description=f"glossary: {entry.id}",
                                      content=entry.model_dump(), execution_status="success",
                                      citation={"source": "knowledge_db", "filename": "glossary.json"})
-        return _dump({"evidence_id": gid, **entry.model_dump()})
+        return _dump({"evidence_id": gid, **entry.model_dump(exclude_none=True)})
 
     def compute_metric(a: dict) -> Any:
         return _dump({"candidates": [m.model_dump() for m in find_metrics(a["text"], ctx.kb)]})
@@ -384,8 +384,9 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
             found = extract_numbers(json.dumps(ev.content, ensure_ascii=False))
         else:
             raise ValueError("value operands must cite document, glossary or calculation evidence")
-        # the model saw trimmed numbers: match within the validator's tolerance, compute with the evidence's own value
-        matches = [f for f in found if close(op.value, f)]
+        # the model saw trimmed numbers: accept the value as shown (or exact), compute with the evidence's own value
+        wanted = trim_float(op.value)
+        matches = [f for f in found if trim_float(f) == wanted or abs(f - op.value) <= 1e-9 * max(1.0, abs(f))]
         if not matches:
             raise ValueError(f"{op.value} does not appear in {op.evidence_id}")
         return min(matches, key=lambda f: abs(f - op.value))
@@ -396,6 +397,7 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         fn = CALCULATIONS.get(operation)
         if fn is None:
             return _dump({"error": f"unknown operation {operation}; use one of {sorted(CALCULATIONS)}"})
+        args: dict[str, Any] = {}
         try:
             if operation == "rank":
                 ref = by_name["rows"]
@@ -404,16 +406,18 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
                 result = fn(rows, ref.column, bool(params.get("descending", True)))
             else:
                 args = {o.name: _resolve(o) for o in operands}
-                if operation == "growth_rate":
-                    args["periods"] = int(params["periods"])
-                result = fn(**args)
+                result = fn(**args, **({"periods": int(params["periods"])} if operation == "growth_rate" else {}))
         except (KeyError, ValueError, TypeError, ZeroDivisionError) as err:
             return _dump({"error": f"{type(err).__name__}: {err}"})
         cid = ctx.next_id("c")
-        formula = f"{operation}({', '.join(f'{o.name}={o.model_dump(exclude={'name'}, exclude_none=True)}' for o in operands)})"
+        # a value operand records the evidence value actually used, not the (trimmed) value the model quoted
+        inputs = [o.model_dump(exclude_none=True) | ({"value": args[o.name]} if o.value is not None else {})
+                  for o in operands]
+        parts = [f"{i['name']}={dict((k, v) for k, v in i.items() if k != 'name')}" for i in inputs]
+        formula = f"{operation}({', '.join(parts)})"
         ctx.evidence[cid] = Evidence(source_type="calculation", source_id=cid, description=operation,
                                      content={"operation": operation, "result": result, "formula": formula,
-                                              "inputs": [o.model_dump(exclude_none=True) for o in operands]},
+                                              "inputs": inputs},
                                      execution_status="success")
         ctx.emit("tool", {"name": "calculate", "summary": operation})
         return _dump({"evidence_id": cid, "result": result, "formula": formula})
@@ -505,7 +509,8 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         mk(tool_sql, "run_sql", SqlArgs, "Run one read-only SELECT on the operational database. Apply the tables' dq_rules."),
         mk(tool_calc, "calculate", CalcArgs, "Do arithmetic on evidence values. Never compute numbers yourself."),
         mk(tool_search, "search_documents", SearchArgs, "Search company documents; returns passages with file and page."),
-        mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
+        mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word. partial_match, when present, is the only part of your "
+           "term found in the glossary: the entry may define something else."),
         mk(tool_analyze, "analyze", AnalyzeArgs, "Deterministic analysis of a whole result table: trend, change "
            "(after - before for many rows and column pairs at once), contribution of groups to a change between two periods, outliers, compare two tables, summary statistics."),
         mk(tool_investigate, "start_investigation", InvestigateArgs, "Switch to investigation mode: a larger "

@@ -24,7 +24,9 @@ def test_unknown_term():
 
 def test_term_inside_a_longer_phrase_is_found():
     # the model asks for "IOC gas"; the glossary term is "IOC"
-    assert lookup_glossary(kb, "IOC gas").id == "ioc"
+    e = lookup_glossary(kb, "IOC gas")
+    assert e.id == "ioc" and e.partial_match == "ioc"
+    assert lookup_glossary(kb, "IOC").partial_match is None
 
 
 def test_longest_term_inside_the_phrase_wins():

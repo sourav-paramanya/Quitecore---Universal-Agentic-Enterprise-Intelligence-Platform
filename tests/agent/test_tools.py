@@ -137,6 +137,13 @@ def test_lookup_glossary_evidence(ctx):
     r = call(ctx, "lookup_glossary", term="MMCFD")
     assert r["id"] == "mmcfd" and r["evidence_id"].startswith("g")
     assert ctx.evidence[r["evidence_id"]].citation == {"source": "knowledge_db", "filename": "glossary.json"}
+    assert "partial_match" not in r
+
+
+def test_lookup_glossary_says_when_it_matched_only_part_of_the_term(ctx):
+    r = call(ctx, "lookup_glossary", term="domestic LPG")
+    assert r["id"] == "domestic_gas"
+    assert r["partial_match"] == "domestic"  # only this part of 'domestic LPG' is a glossary term
 
 
 def test_resolve_entities_tool(ctx):
@@ -286,6 +293,31 @@ def test_calculate_accepts_a_trimmed_value_and_uses_the_full_one(ctx):
                        {"name": "b", "evidence_id": "q1", "row": 0, "column": "b"}])
     assert "error" not in r
     assert ctx.evidence["c2"].content["result"] == pytest.approx(100.0 - 2500.111716666667, rel=1e-12)
+
+
+def test_calculate_refuses_a_value_that_is_only_near_an_evidence_value(ctx):
+    from app.agent.models import Evidence
+
+    ctx.evidence["d9"] = Evidence(source_type="document", source_id="d9", description="x",
+                                  content={"text": "shares 0.02 and 0.06; total 1004"}, execution_status="success")
+    def diff(a, b):
+        return call(ctx, "calculate", operation="difference", operands=[
+            {"name": "a", "evidence_id": "d9", "value": a}, {"name": "b", "evidence_id": "d9", "value": b}])
+    assert "error" in diff(0.04, 0.02)  # 0.04 is in neither; it must not become 0.02
+    assert "error" in diff(1000, 0.02)  # 1000 is not the document's 1004
+    assert "error" not in diff(1004, 0.06)
+
+
+def test_calculate_records_the_value_it_used(ctx):
+    call(ctx, "run_sql", sql="SELECT 2600.111716666667 AS a, 100.0 AS b FROM oil_sale WHERE org_id = 23", purpose="x")
+    call(ctx, "calculate", operation="difference",
+         operands=[{"name": "a", "evidence_id": "q1", "row": 0, "column": "b"},
+                   {"name": "b", "evidence_id": "q1", "row": 0, "column": "a"}])  # c1 = 2500.111716666667
+    call(ctx, "calculate", operation="difference",
+         operands=[{"name": "a", "evidence_id": "c1", "value": 2500.11},
+                   {"name": "b", "evidence_id": "q1", "row": 0, "column": "b"}])
+    used = ctx.evidence["c2"].content["inputs"][0]
+    assert used["value"] == pytest.approx(2500.111716666667, rel=1e-12)
 
 
 def test_get_schema_output_has_no_measures(ctx):
