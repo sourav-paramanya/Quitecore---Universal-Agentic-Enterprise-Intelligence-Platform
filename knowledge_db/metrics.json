@@ -116,6 +116,7 @@
     },
     {
       "id": "condensate_production",
+      "glossary": "condensate",
       "name_en": "Condensate production",
       "name_bn": "কনডেনসেট উৎপাদন",
       "aliases": [
@@ -140,6 +141,7 @@
     },
     {
       "id": "gas_distribution_daily",
+      "glossary": "gas_distribution",
       "name_en": "Daily gas distribution (Power, Fertilizer, Other)",
       "name_bn": "দৈনিক গ্যাস বিতরণ",
       "aliases": [
@@ -183,6 +185,7 @@
     },
     {
       "id": "gas_distribution_monthly",
+      "glossary": "gas_distribution",
       "name_en": "Monthly gas distribution (all sectors)",
       "name_bn": "মাসিক গ্যাস বিতরণ",
       "aliases": [

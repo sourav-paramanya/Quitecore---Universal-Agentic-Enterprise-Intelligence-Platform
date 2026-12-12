@@ -32,7 +32,7 @@ from app.agent.validator import (
     autofix, strip_sentences, strip_unverified, unverified_in_text, unverified_numbers, validate_answer, with_required_citations,
 )
 from app.core.config import Settings
-from app.knowledge.understanding import understand
+from app.knowledge.understanding import figure_metrics, understand
 from app.knowledge.structured_kb import KnowledgeBase
 from app.rag.store import DocumentStore
 
@@ -437,7 +437,7 @@ class Assistant:
             started_at = time.monotonic()
             turns = [Turn.model_validate(t) for t in state.get("turns", [])]
             bundle = understand(state["question"], kb, as_of, history=[t.user for t in turns])
-            figures = {t["id"] for t in kb.glossary.get("terms", []) if t.get("figure")}
+            figures = figure_metrics(kb)
             user = build_user_turn(state["question"], bundle, turns, language=language, figures=figures)
             latest = self._latest_dates([m.table for m in bundle.metrics])
             coverage = render_coverage(latest)

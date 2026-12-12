@@ -51,6 +51,22 @@ def test_figure_metric_hint_says_number_not_definition():
     assert "interpreted_query" in build_system_prompt(KB, date(2026, 10, 12))
 
 
+def test_every_figure_term_reaches_a_metric():
+    from app.knowledge.understanding import figure_metrics
+
+    linked = {m.get("glossary", m["id"]) for m in KB.metrics if m["id"] in figure_metrics(KB)}
+    terms = {t["id"] for t in KB.glossary["terms"] if t.get("figure")}
+    assert terms <= linked, terms - linked
+
+
+def test_figure_note_for_every_figure_question():
+    from app.knowledge.understanding import figure_metrics, render_understanding, understand
+
+    for q in ("condensate koto", "gas distribution koto", "gas supply koto", "gas transmission koto"):
+        hint = render_understanding(understand(q, KB, date(2026, 10, 12)), figures=figure_metrics(KB))
+        assert "a figure: the user wants the number" in hint, q
+
+
 def _tool_descriptions():
     from app.agent.models import Budget
     from app.agent.tools import ToolContext, build_tools

@@ -78,6 +78,12 @@ def _entity_line(c: EntityCandidate) -> str:
 FIGURE_NOTE = " (a figure: the user wants the number, not the definition)"
 
 
+def figure_metrics(kb: KnowledgeBase) -> set[str]:
+    """Metric ids whose glossary term is a figure: the metric's `glossary` link, or a term with the metric's own id."""
+    figures = {t["id"] for t in kb.glossary.get("terms", []) if t.get("figure")}
+    return {m["id"] for m in kb.metrics if m.get("glossary", m["id"]) in figures}
+
+
 def render_understanding(u: Understanding, figures: Collection[str] = ()) -> str:
     """The hints as text. A metric that the glossary marks as a figure (`figure: true`) says so, so that a bare
     "gas supply koto" is answered with the number."""
