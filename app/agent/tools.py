@@ -379,7 +379,7 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
             found = _flatten_numbers(ev.content.get("result"))  # values only, never key names
             if ev.content.get("table") and op.evidence_id in ctx.results:
                 found += [float(c) for r in ctx.results[op.evidence_id].rows for c in r
-                          if isinstance(c, (int, float)) and not isinstance(c, bool)]
+                          if isinstance(c, (int, float, Decimal)) and not isinstance(c, bool)]
         elif ev.source_type in ("document", "knowledge_db"):
             found = extract_numbers(json.dumps(ev.content, ensure_ascii=False))
         else:

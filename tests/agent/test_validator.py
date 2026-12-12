@@ -37,6 +37,17 @@ def check(a, question=Q):
     return validate_answer(a, EVIDENCE, RESULTS, KB, question)
 
 
+def test_numbers_from_a_numeric_sql_column_are_evidence():
+    # PostgreSQL ROUND(x::numeric, 2) returns Decimal; the table built from it must verify (demo-user6, 2026-12-12)
+    from decimal import Decimal
+
+    results = {"q1": QueryResult(columns=["org", "avg"], rows=[("BAPEX", Decimal("104.14")), ("BGFCL", Decimal("461.88"))],
+                                 row_count=2, truncated=False)}
+    a = answer(answer_text="BAPEX 104.14 MMCFD", blocks=[{"type": "table", "columns": ["org", "avg"],
+                                                          "rows": [["BAPEX", 104.14], ["BGFCL", 461.88]], "evidence_ref": "q1"}])
+    assert unverified_numbers(a, EVIDENCE, results, Q, KB) == set()
+
+
 def test_extract_numbers_bangla_digits_and_commas():
     assert extract_numbers("গতকাল ২,৫৭০.৯ MMCFD এবং 14,06,627 MT") == [2570.9, 1406627.0]
 

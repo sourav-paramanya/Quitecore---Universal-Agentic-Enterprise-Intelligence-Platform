@@ -10,6 +10,7 @@
 import json
 import re
 import unicodedata
+from decimal import Decimal
 from typing import Any
 
 from app.agent.models import Chart, Citations, Evidence, FinalAnswer, MetricCard, Table, TextBlock, UIBlock
@@ -93,7 +94,7 @@ def block_numbers(blocks: list[UIBlock]) -> list[float]:
 def _flatten_numbers(obj: Any) -> list[float]:
     if isinstance(obj, bool):
         return []
-    if isinstance(obj, (int, float)):
+    if isinstance(obj, (int, float, Decimal)):  # Decimal: PostgreSQL numeric, e.g. ROUND(x::numeric, 2)
         return [float(obj)]
     if isinstance(obj, dict):
         return [n for v in obj.values() for n in _flatten_numbers(v)]
