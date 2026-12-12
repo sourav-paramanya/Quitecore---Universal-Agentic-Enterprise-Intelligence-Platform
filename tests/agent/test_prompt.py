@@ -42,16 +42,35 @@ def test_user_turn_plain():
     assert build_user_turn("hello", Understanding(), []) == "hello"
 
 
-def test_prompt_lists_figure_terms():
-    p = build_system_prompt(KB, date(2026, 10, 12))
-    assert "figure" in p and "Natural gas supply" in p and "interpreted_query" in p
+def test_figure_metric_hint_says_number_not_definition():
+    from app.knowledge.understanding import render_understanding, understand
+
+    hint = render_understanding(understand("gas supply koto", KB, date(2026, 10, 12)), figures={"gas_supply"})
+    assert "a figure: the user wants the number" in hint
+    assert "not the definition" not in build_system_prompt(KB, date(2026, 10, 12))
+    assert "interpreted_query" in build_system_prompt(KB, date(2026, 10, 12))
 
 
-def test_prompt_mentions_analyze_and_investigation():
+def _tool_descriptions():
+    from app.agent.models import Budget
+    from app.agent.tools import ToolContext, build_tools
+    from app.core.config import Settings
+
+    ctx = ToolContext(kb=KB, engine=None, store=None, settings=Settings(_env_file=None), as_of=date(2026, 10, 12),
+                      budget=Budget(max_turns=8, max_sql=6, deadline=1e12, max_input_tokens=10**6),
+                      on_event=lambda kind, data: None)
+    return {t.name: t.description for t in build_tools(ctx)}
+
+
+def test_analyze_and_investigation_are_documented_on_the_tools_not_in_the_prompt():
+    from app.agent.tools import AnalyzeArgs
+
+    d = AnalyzeArgs.model_fields["params"].description
+    for op in ("trend", "change", "contribution", "outliers", "compare", "summary"):
+        assert op in d
+    assert "why" in _tool_descriptions()["start_investigation"]
     p = build_system_prompt(KB, date(2026, 10, 12))
-    for op in ("trend", "contribution", "outliers", "compare", "summary"):
-        assert op in p
-    assert "start_investigation" in p and "why" in p
+    assert "outliers (iqr" not in p and "usually need start_investigation" not in p
 
 
 def test_investigation_guide_has_sections_in_both_languages():
@@ -61,18 +80,13 @@ def test_investigation_guide_has_sections_in_both_languages():
         assert heading in INVESTIGATION_GUIDE
 
 
-def test_investigation_guide_defines_severity_onset_and_persistence():
-    from app.agent.prompt import INVESTIGATION_GUIDE
-
-    g = INVESTIGATION_GUIDE.lower()
-    for term in ("severity", "percentage", "onset", "peak", "temporary", "sustained", "latest", "line chart"):
-        assert term in g
-    assert "never stretch" in g  # later months are read separately, not folded into the window's change
 
 
-def test_prompt_says_trend_change_runs_over_its_window():
-    p = build_system_prompt(KB, date(2026, 10, 12))
-    assert "first_x" in p and "last_x" in p and "start" in p and "end" in p
+def test_trend_window_is_documented_once_on_the_tool():
+    from app.agent.tools import AnalyzeArgs
+
+    assert "first_x" in AnalyzeArgs.model_fields["params"].description
+    assert "first_x" not in build_system_prompt(KB, date(2026, 10, 12))
 
 
 def test_analyze_tool_documents_trend_window():
@@ -87,13 +101,12 @@ def test_prompt_warns_against_averaging_rate_rows_across_groups():
     assert "first SUM" in p and "divides" in p
 
 
-def test_clarification_options_must_be_complete_answers():
+def test_clarification_options_rule_lives_on_the_tool():
     from app.agent.tools import ClarifyArgs
 
     d = ClarifyArgs.model_fields["options"].description or ""
     assert "sent back" in d and "placeholder" in d
-    p = build_system_prompt(KB, date(2026, 10, 12))
-    assert "complete answer" in p
+    assert "complete answer" not in build_system_prompt(KB, date(2026, 10, 12))
 
 
 def test_user_turn_states_the_answer_language():
@@ -104,8 +117,10 @@ def test_user_turn_states_the_answer_language():
     assert "Answer language" not in build_user_turn("x", Understanding(), [])
 
 
-def test_prompt_renders_literal_braces():
-    assert "where: {column: value}" in build_system_prompt(KB, date(2026, 10, 12))
+def test_where_filter_is_documented_on_the_tool():
+    from app.agent.tools import AnalyzeArgs
+
+    assert "where: {column: value}" in AnalyzeArgs.model_fields["params"].description
 
 
 def test_prompt_explains_source_comparisons():
@@ -117,3 +132,38 @@ def test_prompt_explains_source_comparisons():
 def test_prompt_capacity_is_context_not_comparison():
     p = build_system_prompt(KB, date(2026, 10, 12))
     assert "capacity" in p and "not a comparison" in p
+
+
+
+def test_guide_is_general():
+    from app.agent.prompt import INVESTIGATION_GUIDE
+
+    assert "Answer what was asked" in INVESTIGATION_GUIDE and "which criterion you used" in INVESTIGATION_GUIDE
+    for word in ("severity", "onset", "sustained", "line chart"):
+        assert word not in INVESTIGATION_GUIDE.lower()
+
+
+def test_prompt_has_no_question_type_examples():
+    p = build_system_prompt(KB, date(2026, 10, 12))
+    for phrase in ("MLNG", "what is it now", "gas supply koto"):
+        assert phrase not in p
+
+
+def test_chart_guidance_lives_on_the_chart_fields():
+    from app.agent.tools import CHART_KINDS_DOC
+
+    assert "names a chart kind" in CHART_KINDS_DOC
+    assert "names a chart kind" not in build_system_prompt(KB, date(2026, 10, 12))
+
+
+def test_independent_calls_in_one_turn_is_general_policy():
+    assert "Request independent tool calls in the same turn" in build_system_prompt(KB, date(2026, 10, 12))
+
+
+PROMPT_SIZE_2026_12_12 = 16625  # len(system prompt) + len(INVESTIGATION_GUIDE) before the rules moved
+
+
+def test_prompt_shrinks():
+    from app.agent.prompt import INVESTIGATION_GUIDE
+
+    assert len(build_system_prompt(KB, date(2026, 10, 12))) + len(INVESTIGATION_GUIDE) < PROMPT_SIZE_2026_12_12

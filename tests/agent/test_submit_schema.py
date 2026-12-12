@@ -90,6 +90,9 @@ def test_block_spec_explains_group_and_horizontal():
     assert "long" in BlockSpec.model_fields["group"].description.lower()
 
 
-def test_prompt_tells_the_model_to_aggregate_or_group_repeated_labels():
+def test_chart_group_field_tells_the_model_to_aggregate_or_group_repeated_labels():
     from app.agent.prompt import _POLICY
-    assert "group" in _POLICY and "repeat" in _POLICY and "not recorded" in _POLICY
+    from app.agent.tools import BlockSpec
+    group = BlockSpec.model_fields["group"].description
+    assert "GROUP BY" in group and "repeat" in group  # the chart rule lives on the chart field
+    assert "repeat" not in _POLICY and "not recorded" in _POLICY  # data gaps stay as an honesty rule

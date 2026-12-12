@@ -437,7 +437,8 @@ class Assistant:
             started_at = time.monotonic()
             turns = [Turn.model_validate(t) for t in state.get("turns", [])]
             bundle = understand(state["question"], kb, as_of, history=[t.user for t in turns])
-            user = build_user_turn(state["question"], bundle, turns, language=language)
+            figures = {t["id"] for t in kb.glossary.get("terms", []) if t.get("figure")}
+            user = build_user_turn(state["question"], bundle, turns, language=language, figures=figures)
             latest = self._latest_dates([m.table for m in bundle.metrics])
             coverage = render_coverage(latest)
             if coverage:

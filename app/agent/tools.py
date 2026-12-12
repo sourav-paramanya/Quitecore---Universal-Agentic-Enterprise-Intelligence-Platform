@@ -135,12 +135,16 @@ class AnalyzeArgs(BaseModel):
     evidence_id: str = Field(description="table to analyse: a SQL result (qN) or an earlier analysis table (cN)")
     params: dict[str, Any] = Field(
         default_factory=dict,
-        description="trend: x, y, optional start and end (inclusive x bounds such as \"2026-04\", \"2026-09\"; the "
-        "change runs from first_x to last_x of the window, named in its summary); change: before, after (a column "
-        "or a list of columns paired in order; gives after - before and its % for every row and pair in one step); "
-        "contribution: group, period, value, before, after (period values); "
-        "outliers: column, method (iqr|zscore), threshold; compare: right_evidence_id, key, value, right_value; "
-        "summary: column. All except compare accept where: {column: value} to pick one series.")
+        description="trend (direction, % change, slope over ordered periods): x, y, optional start and end (inclusive "
+        "x bounds such as \"2026-04\", \"2026-09\"). The change runs from first_x to last_x, named in its summary: when "
+        "the table holds periods outside the asked window, set start and end to the asked window, and label every "
+        "change with the periods the summary names. "
+        "change: before, after (a column or a list of columns paired in order); after - before and its % for every row "
+        "and pair in one step (a negative change is a fall); use it rather than one calculate per cell. "
+        "contribution (how much each group added to a change): group, period, value, before, after (period values). "
+        "outliers: column, method (iqr|zscore), threshold. compare (two tables joined on a key): right_evidence_id, key, "
+        "value, right_value. summary (count, sum, mean, median, min, max, std): column. "
+        "All except compare accept where: {column: value} to pick one series from a long table.")
 
 
 class InvestigateArgs(BaseModel):
@@ -173,7 +177,8 @@ CHART_KINDS_DOC = (
     "box: spread and outliers (y one or more value columns, x empty; or x = group and y [value]). "
     "heatmap: a value over two categories (x column category, y [row category, value]). "
     "funnel: stages falling away (x stage in order, y [value]). "
-    "bullet: actual against target per row (x label, y [actual, target]).")
+    "bullet: actual against target per row (x label, y [actual, target]). "
+    "A user who names a chart kind gets that kind when the data fits it; say plainly when it does not.")
 
 
 class BlockSpec(BaseModel):
@@ -203,7 +208,8 @@ class BlockSpec(BaseModel):
     group: str | None = Field(default=None, description=(
         "chart (bar, line, area, stacked_bar, stacked_area; y is then ONE value column): the category column of a LONG "
         "table, one series per distinct value. For rows (company, depot, sale): x = company, group = depot, y = [sale] "
-        "gives one bar per company split by depot. Rows sharing x and group are summed."))
+        "gives one bar per company split by depot. Rows sharing x and group are summed. Never chart one bar per row when "
+        "the x labels repeat (a company named once per depot): GROUP BY in SQL to one row per label, or use group."))
     horizontal: bool | None = Field(default=None, description=(
         "chart (bar, stacked_bar): draw the bars sideways. Use it when category names are long or there are many."))
     title: str | None = Field(default=None, description="chart: title")
@@ -502,8 +508,10 @@ def build_tools(ctx: ToolContext) -> list[BaseTool]:
         mk(tool_glossary, "lookup_glossary", GlossaryArgs, "Exact definition of a term; quote it word for word."),
         mk(tool_analyze, "analyze", AnalyzeArgs, "Deterministic analysis of a whole result table: trend, change "
            "(after - before for many rows and column pairs at once), contribution of groups to a change between two periods, outliers, compare two tables, summary statistics."),
-        mk(tool_investigate, "start_investigation", InvestigateArgs, "Switch to investigation mode for open-ended why / "
-           "what-drove / trend questions: larger budget and a stronger model. Once per question."),
+        mk(tool_investigate, "start_investigation", InvestigateArgs, "Switch to investigation mode: a larger "
+           "budget and a stronger model, once per question, called before the other tools. Open-ended why / what-drove "
+           "/ which-part-drove-a-change / trend-over-time / unusual-days questions usually need it; simple lookups and "
+           "comparisons do not. You decide."),
         mk(tool_metric, "find_metric", TextArgs, "Which table/column/measure a business metric word refers to (draft catalogue)."),
         mk(tool_period, "resolve_period", TextArgs, "Turn time words (yesterday, ager mash, FY 2025-26 ...) into exact date ranges [start, end)."),
         mk(tool_clarify, "ask_clarification", ClarifyArgs, "Finish by asking the user to clarify an ambiguous question."),

@@ -3,6 +3,7 @@
 The bundle is shown to the LLM as candidates (it decides); the same functions are also tools.
 """
 
+from collections.abc import Collection
 from datetime import date
 
 from pydantic import BaseModel
@@ -74,14 +75,20 @@ def _entity_line(c: EntityCandidate) -> str:
     return f"{c.type} {c.id} {c.name} ({c.score:g})" + (" (draft alias)" if c.draft else "")
 
 
-def render_understanding(u: Understanding) -> str:
+FIGURE_NOTE = " (a figure: the user wants the number, not the definition)"
+
+
+def render_understanding(u: Understanding, figures: Collection[str] = ()) -> str:
+    """The hints as text. A metric that the glossary marks as a figure (`figure: true`) says so, so that a bare
+    "gas supply koto" is answered with the number."""
     lines: list[str] = []
     lines += [f"- entity: {_entity_line(c)}" for c in u.entities]
     lines += [f"- product group: {g.name} = oil_product {g.ids}" for g in u.groups]
     lines += [f'- ambiguous "{a.span}": ' + " | ".join(f"{c.type} {c.id} {c.name}" for c in a.candidates) for a in u.ambiguous]
     for m in u.metrics:
         filters = f" [{'; '.join(m.filters)}]" if m.filters else ""
-        lines.append(f"- metric: {m.id} = {m.table}.{m.column}{filters} {m.measure} {m.unit} ({m.score:g})")
+        note = FIGURE_NOTE if m.id in figures else ""
+        lines.append(f"- metric: {m.id} = {m.table}.{m.column}{filters} {m.measure} {m.unit} ({m.score:g}){note}")
     for p in u.periods:
         lines.append(f"- period: {p.label} = {p.start}..{p.end} (end exclusive)" + (" ambiguous" if p.ambiguous else ""))
     lines += [f"- from earlier turns: {_entity_line(c)}" for c in u.from_history]
