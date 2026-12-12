@@ -96,3 +96,11 @@ def test_chart_group_field_tells_the_model_to_aggregate_or_group_repeated_labels
     group = BlockSpec.model_fields["group"].description
     assert "GROUP BY" in group and "repeat" in group  # the chart rule lives on the chart field
     assert "repeat" not in _POLICY and "not recorded" in _POLICY  # data gaps stay as an honesty rule
+
+
+def test_pie_guidance_and_the_page_agree_on_eight_slices():
+    from pathlib import Path
+
+    from app.agent.tools import CHART_KINDS_DOC
+    page = (Path(__file__).resolve().parents[2] / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert "MAX_SLICES = 8" in page and "about 8 parts" in CHART_KINDS_DOC

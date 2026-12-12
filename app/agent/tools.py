@@ -171,7 +171,7 @@ CHART_KINDS_DOC = (
     "line: change over time (x time, y value columns). area: change over time, total emphasised (as line). "
     "stacked_bar: parts of a total per category (x category, y the part columns). "
     "stacked_area: parts of a total over time (as stacked_bar). "
-    "pie / donut: share of one whole, at most about 6 parts (x label, y [value]). "
+    "pie / donut: share of one whole, about 8 parts at most; more parts fold into an Other that the page lists in full (x label, y [value]). "
     "scatter: relationship of two numbers (x numeric, y numeric columns). "
     "histogram: how values are distributed (y [value]; x empty). "
     "box: spread and outliers (y one or more value columns, x empty; or x = group and y [value]). "
